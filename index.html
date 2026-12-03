@@ -58,7 +58,7 @@
               Kết nối xe tải rỗng chiều về – <span class="text-emerald-600">Tối ưu chi phí & Giảm phát thải CO₂</span>
             </h1>
             <p class="text-sm sm:text-lg text-slate-600 leading-relaxed">
-              <b>TruckM4te</b> là nền tảng logistics B2B ứng dụng <b>Trợ lý AI & Copilot</b> giúp chủ hàng đặt xe tải chiều về giá niêm yết tiết kiệm <b>20–30%</b>, đồng thời giúp nhà xe lấp đầy chiều quay đầu, tăng thêm <b>15–25% doanh thu thuần</b>.
+              <b>TruckM4te</b> là nền tảng logistics B2B ứng dụng <b>Trợ lý AI Copilot</b> giúp chủ hàng đặt xe tải chiều về giá niêm yết tiết kiệm <b>20–30%</b>, đồng thời giúp nhà xe lấp đầy chiều quay đầu, tăng thêm <b>15–25% doanh thu thuần</b>.
             </p>
             <div class="flex flex-wrap gap-3 pt-2">
               <button onclick="openAuthModal('register')" class="px-6 py-3.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-2xl font-extrabold text-sm shadow-lg shadow-emerald-600/25 transition flex items-center gap-2">
@@ -90,7 +90,7 @@
               <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1.5">
                 <div class="text-xs font-extrabold text-emerald-900"><i class="fa-solid fa-circle-check text-emerald-600 mr-1"></i> Giải pháp từ TruckM4te</div>
                 <p class="text-xs text-slate-600 leading-relaxed">
-                  Thay thế hoàn toàn việc tìm xe thủ công trên hội nhóm Facebook/Zalo bằng hệ thống đặt xe giá niêm yết, Trợ lý AI Copilot, giám sát GPS và bảo chứng thanh toán Escrow.
+                  Thay thế hoàn toàn việc tìm xe thủ công trên hội nhóm Facebook/Zalo bằng hệ thống đặt xe giá niêm yết, Trợ lý AI Copilot tích hợp sẵn, giám sát GPS và bảo chứng thanh toán Escrow.
                 </p>
               </div>
             </div>
@@ -110,7 +110,7 @@
               <h3 class="text-base font-black text-slate-900">Chủ hàng & Doanh nghiệp (Shipper)</h3>
               <ul class="text-xs text-slate-600 space-y-2">
                 <li>• Đặt xe tải chiều về giá niêm yết cố định, tiết kiệm 20–30%.</li>
-                <li>• Trò chuyện hoặc nói với <b>Trợ lý AI Copilot</b> để đặt đơn tự động.</li>
+                <li>• Trò chuyện hoặc nói với <b>Trợ lý AI Copilot</b> để báo giá & đặt đơn tự động.</li>
                 <li>• Theo dõi lộ trình xe trực tuyến trên bản đồ GPS.</li>
               </ul>
             </div>
@@ -119,7 +119,7 @@
               <h3 class="text-base font-black text-slate-900">Nhà xe & Tài xế (Carrier)</h3>
               <ul class="text-xs text-slate-600 space-y-2">
                 <li>• Bật Online nhận ngay cuốc xe chiều về độ lệch <10%.</li>
-                <li>• Biết rõ thu nhập thực nhận, không lo bùng cước.</li>
+                <li>• Hỏi AI Copilot lọc nhanh đơn hàng thật kèm thu nhập thực nhận.</li>
                 <li>• Quản trị đội xe và xuất báo cáo cắt giảm CO₂ chuẩn <b>ESG</b>.</li>
               </ul>
             </div>
@@ -206,13 +206,16 @@
               <div class="grid grid-cols-2 gap-2.5">
                 <div>
                   <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Loại hàng hóa</label>
-                  <input type="text" id="bookCargo" value="Nông sản đóng bao" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none">
+                  <input type="text" id="bookCargo" value="Nông sản đóng bao" oninput="updateProactiveBookingTip()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold outline-none">
                 </div>
                 <div>
                   <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Khối lượng (Tấn)</label>
                   <input type="number" id="bookWeight" value="6" min="1" max="20" step="0.5" oninput="recalculateBookingQuote()" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-emerald-700 outline-none">
                 </div>
               </div>
+
+              <!-- Gợi ý chủ động từ AI Copilot -->
+              <div id="bookingCopilotTip" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2"></div>
 
               <div>
                 <div class="flex justify-between items-center mb-2">
@@ -475,14 +478,15 @@
   <!-- MOBILE BOTTOM APP BAR -->
   <nav id="mobileBottomNav" class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-1 py-1.5 grid grid-cols-4 text-[10px] font-bold text-slate-500 shadow-lg"></nav>
 
-  <!-- ==================== TRỢ LÝ AI THẬT (GEMINI AI + LIÊN KẾT COPILOT) ==================== -->
+  <!-- ==================== TRỢ LÝ AI COPILOT TÍCH HỢP SẴN (ZERO SETUP) ==================== -->
   <button onclick="toggleAiChat()" id="aiChatFab" class="fixed bottom-20 lg:bottom-6 right-4 lg:right-6 z-50 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full px-4 py-3 shadow-xl shadow-emerald-600/30 flex items-center gap-2 transition transform hover:scale-105">
     <span class="relative flex h-2.5 w-2.5">
       <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-200 opacity-75"></span>
       <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-white"></span>
     </span>
     <i class="fa-solid fa-robot text-base"></i>
-    <span class="text-xs font-extrabold hidden sm:inline">Trợ lý AI & Copilot</span>
+    <span class="text-xs font-extrabold hidden sm:inline">AI Copilot</span>
+    <span id="aiFabBadge" class="hidden -mr-1 px-1.5 py-0.5 text-[10px] font-black bg-amber-400 text-slate-900 rounded-full">1</span>
   </button>
 
   <div id="aiChatWindow" class="hidden fixed bottom-20 lg:bottom-20 right-3 sm:right-6 z-50 w-[calc(100vw-24px)] sm:w-[400px] max-h-[82vh] bg-white rounded-3xl shadow-2xl border border-emerald-200 flex flex-col overflow-hidden">
@@ -491,36 +495,24 @@
         <div class="w-9 h-9 rounded-2xl bg-white/20 flex items-center justify-center text-lg"><i class="fa-solid fa-robot"></i></div>
         <div>
           <div class="flex items-center gap-1.5">
-            <h4 class="font-extrabold text-sm leading-tight">TruckM4te AI</h4>
-            <span id="aiModeBadge" class="text-[9px] px-1.5 py-0.5 rounded-full bg-white/20 font-bold uppercase">SMART</span>
+            <h4 class="font-extrabold text-sm leading-tight">TruckM4te AI Copilot</h4>
+            <span class="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-400 text-emerald-950 font-black uppercase">Online</span>
           </div>
-          <p id="aiChatRoleSubtitle" class="text-[11px] text-emerald-100">Trợ lý thông minh · Liên kết Copilot</p>
+          <p id="aiChatRoleSubtitle" class="text-[11px] text-emerald-100">Trợ lý điều phối thông minh</p>
         </div>
       </div>
       <div class="flex items-center gap-1">
-        <button onclick="toggleAiKeyPanel()" title="Cài đặt Gemini API Key để kích hoạt AI thật" class="w-8 h-8 rounded-full hover:bg-white/20 flex items-center justify-center transition"><i class="fa-solid fa-gear text-sm"></i></button>
+        <button onclick="refreshAiChatContext()" title="Làm mới hội thoại" class="w-8 h-8 rounded-full hover:bg-white/20 flex items-center justify-center transition"><i class="fa-solid fa-rotate-right text-xs"></i></button>
         <button onclick="toggleAiChat()" class="w-8 h-8 rounded-full hover:bg-white/20 flex items-center justify-center transition"><i class="fa-solid fa-xmark"></i></button>
       </div>
     </div>
 
-    <div id="aiKeyPanel" class="hidden p-3 bg-amber-50 border-b border-amber-200 text-xs space-y-2">
-      <div class="flex justify-between items-center">
-        <span class="font-extrabold text-amber-900"><i class="fa-solid fa-key mr-1"></i> Kết nối Gemini AI (Miễn phí)</span>
-        <a href="https://aistudio.google.com/apikey" target="_blank" class="text-[11px] text-emerald-700 font-bold underline">Lấy Key miễn phí ↗</a>
-      </div>
-      <div class="flex gap-1.5">
-        <input type="password" id="geminiApiKeyInput" placeholder="Dán Gemini API Key (AIzaSy...)..." class="flex-1 px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs outline-none">
-        <button onclick="saveGeminiApiKey()" class="px-3 py-1.5 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700">Lưu</button>
-      </div>
-      <p class="text-[10px] text-amber-800">Key chỉ lưu trên trình duyệt của bạn. Khi kích hoạt, AI sẽ trò chuyện tự do, hiểu ngữ cảnh và đặt xe trực tiếp qua Copilot.</p>
-    </div>
-
-    <div id="aiChatMessages" class="flex-1 p-4 space-y-3 overflow-y-auto bg-slate-50 text-xs max-h-[340px]"></div>
+    <div id="aiChatMessages" class="flex-1 p-4 space-y-3 overflow-y-auto bg-slate-50 text-xs max-h-[360px]"></div>
     <div id="aiQuickChips" class="px-3 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto text-[11px]"></div>
 
     <form onsubmit="handleAiChatSubmit(event)" class="p-3 bg-white border-t border-slate-200 flex items-center gap-2">
       <button type="button" id="aiChatMicBtn" onclick="toggleAiChatVoice()" title="Nói tiếng Việt" class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 flex items-center justify-center shrink-0"><i class="fa-solid fa-microphone"></i></button>
-      <input type="text" id="aiChatInput" placeholder="Hỏi bất cứ điều gì hoặc đặt xe bằng AI..." class="flex-1 px-3 py-2 bg-slate-100 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500">
+      <input type="text" id="aiChatInput" placeholder="Nhập câu hỏi hoặc yêu cầu đặt/tìm chuyến..." class="flex-1 px-3 py-2 bg-slate-100 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500">
       <button type="submit" class="w-9 h-9 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-paper-plane text-xs"></i></button>
     </form>
   </div>

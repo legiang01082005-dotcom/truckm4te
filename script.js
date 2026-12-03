@@ -10,10 +10,6 @@ let trackingMapInstance = null;
 let driverIsOnline = true;
 let lastCopilotParsed = null;
 
-// Trí tuệ nhân tạo (Gemini 2.5 Flash API + Bộ nhớ hội thoại)
-let aiChatHistory = [];
-let geminiApiKey = localStorage.getItem('tm4_gemini_api_key') || '';
-
 const HUBS = {
   danang:    { name: "KCN Hòa Khánh, TP. Đà Nẵng", short: "Đà Nẵng", coords: [16.0544, 108.2022] },
   quangnam:  { name: "KCN Chu Lai / Tam Kỳ, Quảng Nam", short: "Quảng Nam", coords: [15.5736, 108.4740] },
@@ -90,9 +86,9 @@ function calcTierPrice(tier, km, weight) {
 function renderNavigation() {
   const role = getEffectiveRole();
   const menus = ROLE_MENUS[role];
-
   const banner = document.getElementById('topRoleBanner');
   document.getElementById('topBannerText').textContent = "TruckM4te";
+
   if (role === 'admin') banner.className = "bg-amber-900 text-amber-100 text-[11px] sm:text-xs py-1.5 px-3 text-center font-medium border-b border-amber-800 flex items-center justify-center gap-2";
   else if (role === 'carrier') banner.className = "bg-slate-900 text-emerald-100 text-[11px] sm:text-xs py-1.5 px-3 text-center font-medium border-b border-slate-800 flex items-center justify-center gap-2";
   else banner.className = "bg-emerald-900 text-emerald-100 text-[11px] sm:text-xs py-1.5 px-3 text-center font-medium border-b border-emerald-800 flex items-center justify-center gap-2";
@@ -177,8 +173,34 @@ function closeMobileMenu() {
 }
 
 // ==========================================
-// 2. ĐẶT XE THẬT (CHỦ HÀNG)
+// 2. ĐẶT XE THẬT (CHỦ HÀNG) + GỢI Ý CHỦ ĐỘNG
 // ==========================================
+function updateProactiveBookingTip() {
+  const tipEl = document.getElementById('bookingCopilotTip');
+  if (!tipEl) return;
+  const originKey = document.getElementById('bookOrigin').value;
+  const destKey = document.getElementById('bookDest').value;
+  const cargo = (document.getElementById('bookCargo').value || '').toLowerCase();
+  const km = calcDistanceKm(originKey, destKey);
+  const matchingCarriers = getMatchingOnlineCarriers(originKey, destKey);
+
+  let tip = '';
+  if ((cargo.includes('hải sản') || cargo.includes('tươi') || cargo.includes('thịt') || cargo.includes('trái cây')) && selectedTierId !== 'lanh') {
+    tip = `<b>AI Copilot gợi ý:</b> Hàng tươi sống nên chọn hạng <b>TruckM4te Đông Lạnh (-18°C)</b> cho hành trình ${km} km.`;
+  } else if (matchingCarriers.length > 0) {
+    tip = `<b>AI Copilot phát hiện:</b> Hiện có <b>${matchingCarriers.length} nhà xe đang Online</b> sẵn sàng nhận tuyến <b>${HUBS[originKey].short} ➔ ${HUBS[destKey].short}</b>!`;
+  } else if (km >= 400 && selectedTierId === 'bat') {
+    tip = `<b>AI Copilot gợi ý:</b> Tuyến dài ${km} km, bạn nên cân nhắc <b>TruckM4te Tiêu Chuẩn (Thùng kín)</b> để tránh mưa nắng.`;
+  }
+
+  if (tip) {
+    tipEl.innerHTML = `<i class="fa-solid fa-lightbulb text-amber-500 mt-0.5 shrink-0"></i><span>${tip}</span>`;
+    tipEl.classList.remove('hidden');
+  } else {
+    tipEl.classList.add('hidden');
+  }
+}
+
 function recalculateBookingQuote() {
   const originKey = document.getElementById('bookOrigin').value;
   const destKey = document.getElementById('bookDest').value;
@@ -208,6 +230,7 @@ function recalculateBookingQuote() {
   const marketPrice = Math.round((finalPrice / (1 - chosen.discountPct / 100)) / 50000) * 50000;
   document.getElementById('quoteFinalPrice').textContent = finalPrice.toLocaleString('vi-VN') + " đ";
   document.getElementById('quoteMarketStrike').textContent = marketPrice.toLocaleString('vi-VN') + " đ";
+  updateProactiveBookingTip();
   setTimeout(() => renderBookingPreviewMap(originKey, destKey), 60);
 }
 
@@ -262,10 +285,14 @@ function bookTruckNow() {
 }
 
 // ==========================================
-// 3. NHẬN CHUYẾN THẬT (NHÀ XE)
+// 3. NHẬN CHUYẾN THẬT & CÀI ĐẶT TUYẾN CHIỀU VỀ (NHÀ XE)
 // ==========================================
 function toggleDriverOnline() {
   driverIsOnline = !driverIsOnline;
+  if (currentUser && currentUser.role === 'carrier') {
+    const u = usersDB.find(x => x.id === currentUser.id);
+    if (u) { u.isOnline = driverIsOnline; currentUser.isOnline = driverIsOnline; saveDatabase(); }
+  }
   const dot = document.getElementById('driverOnlineDot');
   const lbl = document.getElementById('driverStatusLabel');
   const btn = document.getElementById('btnToggleOnline');
@@ -274,11 +301,44 @@ function toggleDriverOnline() {
   btn.className = driverIsOnline ? "w-full md:w-auto px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold text-xs transition" : "w-full md:w-auto px-5 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 font-extrabold text-xs transition";
   btn.innerHTML = `<i class="fa-solid fa-power-off mr-1"></i> ${driverIsOnline ? 'Đang Online (Bấm để tắt)' : 'Đang Offline (Bấm để bật)'}`;
   renderDriverView();
+  updateAiNotificationBadge();
+}
+
+function updateCarrierReturnRoute() {
+  if (!currentUser || currentUser.role !== 'carrier') return;
+  const o = document.getElementById('driverRouteOrigin')?.value || 'danang';
+  const d = document.getElementById('driverRouteDest')?.value || 'quynhon';
+  const u = usersDB.find(x => x.id === currentUser.id);
+  if (u) {
+    u.originHub = o; u.destHub = d;
+    currentUser.originHub = o; currentUser.destHub = d;
+    localStorage.setItem('tm4_session_v3', JSON.stringify(currentUser));
+    saveDatabase();
+    alert(`Đã cập nhật tuyến chiều về của bạn: ${HUBS[o].short} ➔ ${HUBS[d].short}! AI Copilot sẽ ưu tiên giới thiệu bạn cho Chủ hàng trên tuyến này.`);
+  }
 }
 
 function renderDriverView() {
   if (!currentUser) return;
-  document.getElementById('driverVehicleInfo').textContent = `${currentUser.fullName} · ${currentUser.extraInfo || 'Xe tải chiều về'}`;
+  driverIsOnline = currentUser.isOnline !== false;
+  const oHub = currentUser.originHub || 'danang';
+  const dHub = currentUser.destHub || 'quynhon';
+
+  document.getElementById('driverVehicleInfo').innerHTML = `
+    ${currentUser.fullName} · ${currentUser.extraInfo || 'Xe tải chiều về'}
+    <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+      <span class="text-slate-400">Tuyến chiều về:</span>
+      <select id="driverRouteOrigin" class="bg-slate-800 text-white px-2 py-1 rounded-lg border border-slate-700 outline-none">
+        ${Object.keys(HUBS).map(k => `<option value="${k}" ${k === oHub ? 'selected' : ''}>${HUBS[k].short}</option>`).join('')}
+      </select>
+      <span>➔</span>
+      <select id="driverRouteDest" class="bg-slate-800 text-white px-2 py-1 rounded-lg border border-slate-700 outline-none">
+        ${Object.keys(HUBS).map(k => `<option value="${k}" ${k === dHub ? 'selected' : ''}>${HUBS[k].short}</option>`).join('')}
+      </select>
+      <button onclick="updateCarrierReturnRoute()" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold">Lưu tuyến</button>
+    </div>
+  `;
+
   const activeJob = bookingsDB.find(b => b.carrierId === currentUser.id && ['driver_accepted', 'picked_up', 'in_transit'].includes(b.status));
   const activeBox = document.getElementById('driverActiveJobBox');
 
@@ -332,14 +392,17 @@ function renderDriverView() {
 
 function driverAcceptJob(code) {
   const job = bookingsDB.find(b => b.code === code && b.status === 'pending');
-  if (!job) return;
+  if (!job) return alert("Đơn này đã được nhận hoặc không còn tồn tại!");
   const nowStr = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
   job.status = 'driver_accepted'; job.carrierId = currentUser.id; job.carrier = currentUser.fullName;
   job.plate = currentUser.extraInfo || "Xe tải chiều về"; job.progress = 25; job.escrowStatus = "Đang khóa quỹ Escrow";
   job.location = `Nhà xe ${currentUser.fullName} đã nhận chuyến`; job.eta = "Đang đến điểm lấy hàng";
   job.steps[0].current = false;
   job.steps[1] = { time: nowStr, title: `Nhà xe ${currentUser.fullName} đã nhận chuyến`, desc: `Phương tiện: ${job.plate}.`, done: true, current: true };
-  saveDatabase(); renderDriverView(); alert(`✅ Bạn đã nhận chuyến #${code}!`);
+  saveDatabase();
+  if (activeTabName === 'driver') renderDriverView();
+  updateAiNotificationBadge();
+  alert(`✅ Bạn đã nhận thành công chuyến #${code}!`);
 }
 
 function driverAdvanceJob(code, nextStatus) {
@@ -465,7 +528,6 @@ function renderHistoryView() {
     : `<div class="bg-white p-5 rounded-2xl border border-slate-200"><span class="text-xs text-slate-400 font-bold uppercase">Tổng đơn đã đặt</span><div class="text-2xl font-black text-slate-800 mt-1">${list.length} đơn</div></div>
        <div class="bg-white p-5 rounded-2xl border border-slate-200"><span class="text-xs text-slate-400 font-bold uppercase">Tổng cước phí</span><div class="text-2xl font-black text-emerald-700 mt-1">${totalValue.toLocaleString('vi-VN')} đ</div></div>
        <div class="bg-white p-5 rounded-2xl border border-slate-200"><span class="text-xs text-slate-400 font-bold uppercase">Ước tính tiết kiệm</span><div class="text-2xl font-black text-emerald-600 mt-1">${Math.round(totalValue * 0.3).toLocaleString('vi-VN')} đ</div></div>`;
-
   const tbody = document.getElementById('historyTableBody');
   tbody.innerHTML = list.length === 0 ? `<tr><td colspan="6" class="p-8 text-center text-slate-400">Chưa có chuyến hàng nào.</td></tr>` : list.map(b => `
     <tr>
@@ -499,13 +561,11 @@ function renderAdminEscrowView() {
   const lockedSum = locked.reduce((a, b) => a + b.rawPrice, 0);
   const doneSum = done.reduce((a, b) => a + b.rawPrice, 0);
   const feeTotal = Math.round((lockedSum + doneSum) * (pricingConfig.platformFeePercent / 100));
-
   document.getElementById('escrowAdminKpis').innerHTML = `
     <div class="bg-white p-5 rounded-2xl border border-amber-200"><span class="text-xs text-slate-400 font-bold uppercase">Tiền đang giữ (Escrow)</span><div class="text-2xl font-black text-amber-700 mt-1">${lockedSum.toLocaleString('vi-VN')} đ</div></div>
     <div class="bg-white p-5 rounded-2xl border border-emerald-200"><span class="text-xs text-slate-400 font-bold uppercase">Đã giải ngân e-POD</span><div class="text-2xl font-black text-emerald-700 mt-1">${doneSum.toLocaleString('vi-VN')} đ</div></div>
     <div class="bg-white p-5 rounded-2xl border border-slate-200"><span class="text-xs text-slate-400 font-bold uppercase">Phí sàn (${pricingConfig.platformFeePercent}%)</span><div class="text-2xl font-black text-slate-900 mt-1">+${feeTotal.toLocaleString('vi-VN')} đ</div></div>
   `;
-
   const tbody = document.getElementById('escrowLedgerBody');
   tbody.innerHTML = bookingsDB.length === 0 ? `<tr><td colspan="7" class="p-8 text-center text-slate-400">Chưa có giao dịch Escrow nào.</td></tr>` : bookingsDB.map(b => {
     const fee = Math.round(b.rawPrice * (pricingConfig.platformFeePercent / 100));
@@ -523,7 +583,6 @@ function renderAdminEscrowView() {
     `;
   }).join('');
 }
-
 function adminSettleEscrow(code) { const b = bookingsDB.find(x => x.code === code); if (!b) return; b.progress = 100; b.status = 'completed'; b.coords.current = b.coords.dest; b.escrowStatus = "Đã giải ngân e-POD"; saveDatabase(); renderAdminEscrowView(); }
 function adminRefundEscrow(code) { if (!confirm(`Hoàn tiền ký quỹ #${code}?`)) return; const b = bookingsDB.find(x => x.code === code); if (!b) return; b.progress = 100; b.status = 'cancelled'; b.escrowStatus = "Đã hoàn tiền (Admin)"; saveDatabase(); renderAdminEscrowView(); }
 
@@ -563,7 +622,6 @@ function renderAdminDashboard() {
   document.getElementById('cfgRateKin').value = pricingConfig.tiers[1].ratePerKm;
   document.getElementById('cfgRateLanh').value = pricingConfig.tiers[2].ratePerKm;
 }
-
 function adminDeleteBooking(code) { if (!confirm(`Xóa đơn #${code}?`)) return; bookingsDB = bookingsDB.filter(x => x.code !== code); saveDatabase(); renderAdminDashboard(); }
 function adminToggleUserStatus(id) { const u = usersDB.find(x => x.id === id); if (u) { u.status = u.status === "Hoạt động" ? "Đã khóa" : "Hoạt động"; saveDatabase(); renderAdminDashboard(); } }
 function saveAdminPricing(e) {
@@ -611,15 +669,21 @@ function submitRegister(e) {
   e.preventDefault();
   const email = document.getElementById('regEmail').value.trim();
   if (usersDB.some(x => x.email.toLowerCase() === email.toLowerCase())) return alert("Email này đã tồn tại!");
+  const role = document.getElementById('regRole').value;
   const u = {
-    id: Date.now(), role: document.getElementById('regRole').value,
+    id: Date.now(), role,
     fullName: document.getElementById('regFullName').value.trim(), email,
     phone: document.getElementById('regPhone').value.trim(),
     extraInfo: document.getElementById('regExtraInfo').value.trim(),
-    password: document.getElementById('regPassword').value, status: "Hoạt động"
+    password: document.getElementById('regPassword').value,
+    status: "Hoạt động",
+    // Dữ liệu cung vận tải mặc định cho Nhà xe để AI Copilot quản lý
+    isOnline: role === 'carrier',
+    originHub: 'danang',
+    destHub: 'quynhon'
   };
   usersDB.push(u); saveDatabase(); document.getElementById('formRegister').reset();
-  alert(`Đăng ký thành công tài khoản ${u.role === 'shipper' ? 'Chủ hàng' : 'Nhà xe'}: ${u.fullName}!`);
+  alert(`Đăng ký thành công tài khoản ${role === 'shipper' ? 'Chủ hàng' : 'Nhà xe'}: ${u.fullName}!`);
   loginSuccess(u);
 }
 function loginSuccess(user) { currentUser = user; localStorage.setItem('tm4_session_v3', JSON.stringify(user)); closeAuthModal(); updateAuthHeaderUI(); goHomeByRole(); refreshAiChatContext(); }
@@ -635,27 +699,51 @@ function updateAuthHeaderUI() {
 }
 
 // ==========================================
-// 7. TRỢ LÝ AI THẬT (GEMINI 2.5 FLASH + LIÊN KẾT COPILOT)
+// 7. TRUCKM4TE AI COPILOT ENGINE (QUẢN LÝ DỮ LIỆU TOÀN SÀN + ĐA Ý ĐỊNH)
 // ==========================================
+function getActiveCarriers() {
+  return usersDB.filter(u => u.role === 'carrier' && u.status === 'Hoạt động');
+}
+
+function getOnlineCarriers() {
+  return getActiveCarriers().filter(u => u.isOnline !== false);
+}
+
+function getMatchingOnlineCarriers(originKey, destKey) {
+  return getOnlineCarriers().filter(c => {
+    const o = c.originHub || 'danang';
+    const d = c.destHub || 'quynhon';
+    return (o === originKey && d === destKey) || (o === destKey && d === originKey);
+  });
+}
+
 function parseLogisticsText(rawText) {
   const val = rawText.toLowerCase();
   let weightNum = 6;
   const mTon = val.match(/(\d+(?:[.,]\d+)?)\s*(tấn|tan|t\b)/i);
+  const mKg = val.match(/(\d+(?:[.,]\d+)?)\s*(kg|ký)/i);
   if (mTon) weightNum = parseFloat(mTon[1].replace(',', '.'));
+  else if (mKg) weightNum = Math.max(1, parseFloat((parseFloat(mKg[1].replace(',', '.')) / 1000).toFixed(1)));
+
   let tierId = 'bat';
-  if (val.includes("kín")) tierId = 'kin';
-  else if (val.includes("lạnh") || val.includes("hải sản") || val.includes("tươi")) tierId = 'lanh';
+  if (val.includes("kín") || val.includes("chống nước")) tierId = 'kin';
+  else if (val.includes("lạnh") || val.includes("bảo ôn") || val.includes("hải sản") || val.includes("tươi") || val.includes("thịt") || val.includes("trái cây")) tierId = 'lanh';
 
   const hubMap = [
-    { key: 'danang', keys: ['đà nẵng', 'hòa khánh', 'liên chiểu'] },
-    { key: 'quangnam', keys: ['quảng nam', 'tam kỳ', 'chu lai'] },
-    { key: 'quangngai', keys: ['quảng ngãi', 'tịnh phong', 'sa huỳnh'] },
-    { key: 'quynhon', keys: ['quy nhơn', 'bình định'] },
-    { key: 'hue', keys: ['huế', 'phú bài'] },
-    { key: 'hanoi', keys: ['hà nội', 'ngọc hồi'] }
+    { key: 'danang', keys: ['đà nẵng', 'da nang', 'hòa khánh', 'liên chiểu', 'đn'] },
+    { key: 'quangnam', keys: ['quảng nam', 'quang nam', 'tam kỳ', 'chu lai', 'hội an'] },
+    { key: 'quangngai', keys: ['quảng ngãi', 'quang ngai', 'tịnh phong', 'sa huỳnh'] },
+    { key: 'quynhon', keys: ['quy nhơn', 'quy nhon', 'bình định', 'binh dinh', 'qn'] },
+    { key: 'hue', keys: ['huế', 'hue', 'phú bài'] },
+    { key: 'hanoi', keys: ['hà nội', 'ha noi', 'ngọc hồi', 'hn'] }
   ];
   let foundHubs = [];
-  hubMap.forEach(h => { for (const k of h.keys) { const idx = val.indexOf(k); if (idx !== -1) { foundHubs.push({ key: h.key, idx }); break; } } });
+  hubMap.forEach(h => {
+    for (const k of h.keys) {
+      const idx = val.indexOf(k);
+      if (idx !== -1) { foundHubs.push({ key: h.key, idx }); break; }
+    }
+  });
   foundHubs.sort((a, b) => a.idx - b.idx);
 
   const originKey = foundHubs[0]?.key || 'danang';
@@ -663,17 +751,27 @@ function parseLogisticsText(rawText) {
 
   let cargo = "Nông sản đóng bao";
   const cargoMap = [
-    { k: ["nông sản", "gạo", "lúa", "cà phê"], l: "Nông sản" },
-    { k: ["trái cây", "sầu riêng", "hoa quả"], l: "Trái cây tươi" },
-    { k: ["hải sản", "thủy sản", "cá", "tôm"], l: "Thủy hải sản" },
-    { k: ["bao bì", "carton", "giấy"], l: "Bao bì Carton" },
-    { k: ["xi măng", "sắt", "thép", "gạch"], l: "Vật liệu xây dựng" }
+    { k: ["nông sản", "gạo", "lúa", "cà phê", "tiêu", "sắn", "ngô"], l: "Nông sản" },
+    { k: ["trái cây", "sầu riêng", "hoa quả", "dưa hấu", "xoài"], l: "Trái cây tươi" },
+    { k: ["hải sản", "thủy sản", "cá", "tôm", "mực", "thịt"], l: "Thủy hải sản" },
+    { k: ["bao bì", "carton", "giấy", "nhựa", "pallet"], l: "Bao bì Carton" },
+    { k: ["xi măng", "sắt", "thép", "gạch", "vlxd", "cát"], l: "Vật liệu xây dựng" },
+    { k: ["gỗ", "nội thất", "ván ép"], l: "Gỗ & Nội thất" },
+    { k: ["tiêu dùng", "nước ngọt", "bia", "sữa", "bánh kẹo", "tạp hóa"], l: "Hàng tiêu dùng" }
   ];
   for (const c of cargoMap) if (c.k.some(w => val.includes(w))) { cargo = c.l; break; }
 
   const km = calcDistanceKm(originKey, destKey);
   const tier = pricingConfig.tiers.find(t => t.id === tierId) || pricingConfig.tiers[0];
-  return { originKey, destKey, cargo, weightNum, tierId, tierName: tier.name, km, price: calcTierPrice(tier, km, weightNum) };
+  const price = calcTierPrice(tier, km, weightNum);
+  const marketPrice = Math.round((price / (1 - tier.discountPct / 100)) / 50000) * 50000;
+
+  return {
+    originKey, destKey, cargo, weightNum, tierId,
+    tierName: tier.name, discountPct: tier.discountPct,
+    km, price, marketPrice, co2Saved: Math.round(km * 0.37),
+    hasExplicitRoute: foundHubs.length >= 2
+  };
 }
 
 function applyBookingAI() {
@@ -691,7 +789,7 @@ function applyBookingAI() {
 let bookingRecActive = false;
 function toggleBookingVoice() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return alert("Trình duyệt không hỗ trợ ghi âm.");
+  if (!SR) return alert("Trình duyệt không hỗ trợ ghi âm (Hãy dùng Chrome/Edge/Cốc Cốc).");
   const rec = new SR(); rec.lang = 'vi-VN';
   const btn = document.getElementById('bookingMicBtn');
   if (!bookingRecActive) {
@@ -701,26 +799,17 @@ function toggleBookingVoice() {
   }
 }
 
-function toggleAiKeyPanel() {
-  document.getElementById('aiKeyPanel').classList.toggle('hidden');
-  document.getElementById('geminiApiKeyInput').value = geminiApiKey;
-}
-
-function saveGeminiApiKey() {
-  geminiApiKey = document.getElementById('geminiApiKeyInput').value.trim();
-  localStorage.setItem('tm4_gemini_api_key', geminiApiKey);
-  document.getElementById('aiKeyPanel').classList.add('hidden');
-  updateAiModeBadge();
-  appendChatBubble(geminiApiKey
-    ? "✅ Đã kết nối thành công <b>Gemini AI thật</b>! Giờ bạn có thể trò chuyện tự nhiên, hỏi đáp chuyên sâu và ra lệnh đặt xe trực tiếp qua AI Copilot."
-    : "Đã chuyển về chế độ <b>Smart Offline</b>.");
-}
-
-function updateAiModeBadge() {
-  const b = document.getElementById('aiModeBadge');
-  if (!b) return;
-  b.textContent = geminiApiKey ? "GEMINI LIVE" : "SMART";
-  b.className = geminiApiKey ? "text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-400 text-emerald-950 font-black uppercase" : "text-[9px] px-1.5 py-0.5 rounded-full bg-white/20 font-bold uppercase";
+function updateAiNotificationBadge() {
+  const badge = document.getElementById('aiFabBadge');
+  if (!badge) return;
+  const role = getEffectiveRole();
+  const pendingCount = bookingsDB.filter(b => b.status === 'pending').length;
+  if (role === 'carrier' && driverIsOnline && pendingCount > 0) {
+    badge.textContent = pendingCount;
+    badge.classList.remove('hidden');
+  } else {
+    badge.classList.add('hidden');
+  }
 }
 
 function toggleAiChat() {
@@ -734,186 +823,302 @@ function refreshAiChatContext() {
   const sub = document.getElementById('aiChatRoleSubtitle');
   const chips = document.getElementById('aiQuickChips');
   const box = document.getElementById('aiChatMessages');
-  aiChatHistory = [];
-  updateAiModeBadge();
+  updateAiNotificationBadge();
 
   if (role === 'guest') {
-    sub.textContent = "Tư vấn & Giới thiệu TruckM4te";
-    chips.innerHTML = `<button onclick="sendQuickChat('TruckM4te hoạt động như thế nào?')" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">📖 Giới thiệu</button><button onclick="sendQuickChat('Làm sao để đăng ký tài khoản?')" class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">🔑 Cách đăng ký</button>`;
-    box.innerHTML = `<div class="p-3 rounded-2xl bg-white border border-slate-200">Chào mừng bạn đến với <b>TruckM4te</b>! Tôi là Trợ lý AI sẵn sàng giải đáp mọi thắc mắc và hướng dẫn bạn đăng ký tài khoản Chủ hàng hoặc Nhà xe.</div>`;
+    sub.textContent = "Tư vấn & Dữ liệu trực tiếp TruckM4te";
+    chips.innerHTML = `
+      <button onclick="sendQuickChat('Hiện có bao nhiêu nhà xe đang hoạt động?')" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">🚛 Số nhà xe</button>
+      <button onclick="sendQuickChat('Từ Đà Nẵng đi Quy Nhơn 6 tấn nông sản giá bao nhiêu?')" class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">💵 Báo giá thử</button>
+      <button onclick="sendQuickChat('Hướng dẫn đăng ký tài khoản')" class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">🔑 Đăng ký</button>
+    `;
+    box.innerHTML = `<div class="p-3 rounded-2xl bg-white border border-slate-200 leading-relaxed">
+      Chào mừng bạn đến với <b>TruckM4te</b>! Tôi là <b>AI Copilot</b> kết nối trực tiếp dữ liệu toàn sàn. Bạn có thể hỏi tôi hiện có bao nhiêu nhà xe đang hoạt động, kiểm tra xe trống trên từng tuyến, báo giá cước hoặc hướng dẫn đăng ký.
+    </div>`;
   } else if (role === 'admin') {
-    sub.textContent = "Trợ lý Quản trị viên (Admin)";
-    chips.innerHTML = `<button onclick="sendQuickChat('Mở Ví Escrow')" class="shrink-0 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-bold">💰 Ví Escrow</button><button onclick="sendQuickChat('Thống kê toàn hệ thống')" class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">📊 Thống kê</button>`;
-    box.innerHTML = `<div class="p-3 rounded-2xl bg-white border border-slate-200">Xin chào <b>Admin</b>! Tôi nắm toàn bộ số liệu đơn hàng, người dùng và độc quyền <b>Ví Ký quỹ Escrow</b>. Bạn cần hỗ trợ gì?</div>`;
+    sub.textContent = "AI Kiểm toán & Quản trị Toàn sàn";
+    chips.innerHTML = `
+      <button onclick="sendQuickChat('Báo cáo tổng quan Ví Escrow')" class="shrink-0 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 font-bold">💰 Quỹ Escrow</button>
+      <button onclick="sendQuickChat('Hiện có bao nhiêu chủ hàng và nhà xe đang hoạt động?')" class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">📊 Thống kê User</button>
+      <button onclick="sendQuickChat('Thống kê toàn hệ thống')" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">🛡️ Toàn sàn</button>
+    `;
+    box.innerHTML = `<div class="p-3 rounded-2xl bg-white border border-slate-200 leading-relaxed">
+      Xin chào <b>Admin</b>! Tôi nắm toàn bộ dữ liệu trực tiếp: tài khoản Chủ hàng/Nhà xe, số xe Online trên từng tuyến, tiến độ đơn hàng và độc quyền <b>Ví Ký quỹ Escrow</b>. Bạn cần phân tích dữ liệu nào?
+    </div>`;
   } else if (role === 'carrier') {
-    sub.textContent = "Hỗ trợ Nhà xe / Tài xế";
-    chips.innerHTML = `<button onclick="sendQuickChat('Hướng dẫn nhà xe nhận cuốc thật')" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">📖 Cách nhận cuốc</button><button onclick="sendQuickChat('Phí sàn và thu nhập tính thế nào?')" class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">💵 Thu nhập & Phí</button>`;
-    box.innerHTML = `<div class="p-3 rounded-2xl bg-white border border-slate-200">Chào <b>${currentUser.fullName}</b>! Tôi có thể hướng dẫn bạn bật Online nhận đơn thật từ Chủ hàng, tính thu nhập thực nhận hoặc giải đáp về báo cáo xanh ESG.</div>`;
+    const pending = bookingsDB.filter(b => b.status === 'pending');
+    const potential = pending.reduce((a, b) => a + Math.round(b.rawPrice * (1 - pricingConfig.platformFeePercent / 100)), 0);
+    sub.textContent = "Copilot Điều phối · Dành cho Nhà xe";
+    chips.innerHTML = `
+      <button onclick="sendQuickChat('Tìm đơn hàng chiều về đang chờ nhận')" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">📦 Tìm đơn ngay</button>
+      <button onclick="sendQuickChat('Xem thu nhập và CO2 của tôi')" class="shrink-0 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 font-bold">💵 Thu nhập & ESG</button>
+      <button onclick="sendQuickChat('Hiện có bao nhiêu nhà xe đang hoạt động?')" class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">🚛 Đội xe sàn</button>
+    `;
+    const proactiveMsg = pending.length > 0
+      ? `<div class="mt-2 p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900">🔔 Hiện có <b>${pending.length} đơn hàng thật</b> đang chờ nhận (tổng thu nhập dự kiến <b>${potential.toLocaleString('vi-VN')} đ</b>).</div>`
+      : ``;
+    box.innerHTML = `<div class="p-3 rounded-2xl bg-white border border-slate-200 leading-relaxed">
+      Chào bác tài <b>${currentUser.fullName}</b>! Tôi là <b>AI Copilot</b> hỗ trợ lọc đơn thuận tuyến chiều về, tính thu nhập thực nhận và theo dõi báo cáo ESG.${proactiveMsg}
+    </div>`;
   } else {
-    sub.textContent = "Hỗ trợ Chủ hàng · Liên kết Copilot";
-    chips.innerHTML = `<button onclick="sendQuickChat('Hướng dẫn đặt xe nhanh')" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">📖 Cách đặt xe</button><button onclick="sendQuickChat('Cần gửi 7 tấn hải sản đông lạnh từ Đà Nẵng ra Huế')" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">✨ Thử AI Copilot</button>`;
-    box.innerHTML = `<div class="p-3 rounded-2xl bg-white border border-slate-200">Chào <b>${currentUser.fullName}</b>! Bạn có thể hỏi tôi bất kỳ điều gì hoặc <b>nhắn thẳng nhu cầu gửi hàng</b> để tôi liên kết <b>AI Copilot</b> báo giá và đặt xe ngay!</div>`;
+    sub.textContent = "Copilot Đặt xe & Phân tích Cung – Cầu";
+    chips.innerHTML = `
+      <button onclick="sendQuickChat('Có bao nhiêu nhà xe đang hoạt động từ Đà Nẵng đi Quy Nhơn và giá 6 tấn nông sản bao nhiêu?')" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">✨ Kiểm tra xe & Báo giá</button>
+      <button onclick="sendQuickChat('Kiểm tra đơn hàng của tôi')" class="shrink-0 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 font-bold">📍 Tra đơn GPS</button>
+      <button onclick="sendQuickChat('Hướng dẫn đặt xe nhanh')" class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">📖 Hướng dẫn</button>
+    `;
+    box.innerHTML = `<div class="p-3 rounded-2xl bg-white border border-slate-200 leading-relaxed">
+      Chào <b>${currentUser.fullName}</b>! Tôi có thể kiểm tra trực tiếp <b>số lượng nhà xe đang Online trên tuyến bạn cần</b>, phân tích nguồn cung rồi báo giá cố định và đặt xe giúp bạn ngay tại đây!
+    </div>`;
   }
 }
 
 function sendQuickChat(t) { document.getElementById('aiChatInput').value = ''; processAiChatMessage(t); }
 function handleAiChatSubmit(e) { e.preventDefault(); const i = document.getElementById('aiChatInput'); const t = i.value.trim(); if (!t) return; i.value = ''; processAiChatMessage(t); }
-function appendChatBubble(html, isUser = false, id = '') {
-  const b = document.getElementById('aiChatMessages');
-  b.innerHTML += isUser
-    ? `<div ${id ? `id="${id}"` : ''} class="p-2.5 rounded-2xl bg-emerald-600 text-white ml-auto max-w-[85%] shadow-sm">${html}</div>`
-    : `<div ${id ? `id="${id}"` : ''} class="p-3 rounded-2xl bg-white border border-slate-200 text-slate-700 max-w-[92%] shadow-sm space-y-2 leading-relaxed">${html}</div>`;
-  b.scrollTop = b.scrollHeight;
-}
 
 function formatMd(t) {
   return t.replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">").replace(/\*\*(.*?)\*\*/g, "<b>$1</b>").replace(/\*(.*?)\*/g, "<i>$1</i>").replace(/\n/g, "<br/>");
 }
 
-function buildGeminiSystemPrompt() {
-  const role = getEffectiveRole();
-  const visible = getVisibleBookingsForCurrentUser();
-  const ordersText = visible.length ? visible.map(b => `#${b.code}: ${b.route}, ${b.cargo}, ${b.rawPrice.toLocaleString('vi-VN')}đ, ${b.progress}% (${b.status})`).join(' | ') : 'Chưa có đơn hàng nào.';
-  const pricesText = pricingConfig.tiers.map(t => `${t.name} (${t.id}): mở cửa ${t.baseFee}đ + ${t.ratePerKm}đ/km`).join('; ');
-
-  return `Bạn là Trợ lý AI chính thức của nền tảng vận tải TruckM4te (DTU Startup 2026 - đặt xe tải chiều về giá cố định giống Grab & Xanh SM).
-Vai trò người dùng hiện tại: ${role} (${currentUser ? currentUser.fullName : 'Khách chưa đăng nhập'}).
-Dữ liệu trực tiếp trên hệ thống:
-- Bảng giá: ${pricesText}. Phí sàn: ${pricingConfig.platformFeePercent}%.
-- Các Hub hỗ trợ: danang (Đà Nẵng), quangnam (Quảng Nam), quangngai (Quảng Ngãi), quynhon (Quy Nhơn), hue (Huế), hanoi (Hà Nội).
-- Đơn hàng của người dùng hiện tại: ${ordersText}.
-- Bảo mật: Ví Ký quỹ Escrow CHỈ dành riêng cho Admin.
-
-Trả lời bằng tiếng Việt tự nhiên, thông minh, ngắn gọn và nhiệt tình.
-QUY TẮC LIÊN KẾT AI COPILOT & ĐIỀU HƯỚNG:
-1. Nếu người dùng là 'shipper' và nhắc tới nhu cầu gửi hàng (có điểm đi/đến hoặc mặt hàng/số tấn), hãy tư vấn tự nhiên VÀ thêm đúng 1 dòng cuối cùng theo mẫu:
-[[COPILOT:{"originKey":"danang","destKey":"quynhon","cargo":"Nông sản","weightNum":6,"tierId":"bat"}]]
-2. Nếu người dùng muốn mở trang cụ thể, thêm 1 dòng cuối cùng: [[NAV:booking]], [[NAV:driver]], [[NAV:tracking]], [[NAV:history]], hoặc [[NAV:escrow]] (chỉ dùng escrow khi role là admin).`;
+function appendChatBubble(html, isUser = false, id = '') {
+  const b = document.getElementById('aiChatMessages');
+  b.innerHTML += isUser
+    ? `<div ${id ? `id="${id}"` : ''} class="p-2.5 rounded-2xl bg-emerald-600 text-white ml-auto max-w-[85%] shadow-sm">${html}</div>`
+    : `<div ${id ? `id="${id}"` : ''} class="p-3 rounded-2xl bg-white border border-slate-200 text-slate-700 max-w-[94%] shadow-sm space-y-2 leading-relaxed">${html}</div>`;
+  b.scrollTop = b.scrollHeight;
 }
 
-function renderCopilotCard(p) {
+// --- CÔNG CỤ 1: BÁO GIÁ KÈM PHÂN TÍCH NGUỒN CUNG NHÀ XE THỰC TẾ ---
+function toolRenderQuoteCard(p, role) {
   lastCopilotParsed = p;
+  const saved = Math.max(0, p.marketPrice - p.price);
+  const matchedCarriers = getMatchingOnlineCarriers(p.originKey, p.destKey);
+  const allOnline = getOnlineCarriers();
+
+  const supplyHtml = matchedCarriers.length > 0
+    ? `<div class="p-2 rounded-xl bg-emerald-100/80 text-emerald-900 text-[11px]">
+         ✅ <b>Nguồn cung thực tế:</b> Có <b>${matchedCarriers.length} nhà xe đang Online</b> khớp tuyến <b>${HUBS[p.originKey].short} ➔ ${HUBS[p.destKey].short}</b> (${matchedCarriers.map(c => c.fullName).slice(0, 2).join(', ')}). Khả năng khớp chuyến tức thì!
+       </div>`
+    : `<div class="p-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px]">
+         ⚠️ <b>Nguồn cung thực tế:</b> Hiện có <b>${allOnline.length} nhà xe Online</b> toàn sàn nhưng chưa có xe nào cài sẵn tuyến ${HUBS[p.originKey].short} ➔ ${HUBS[p.destKey].short}. Bạn vẫn có thể đặt đơn để hệ thống phát thông báo tới toàn bộ nhà xe!
+       </div>`;
+
+  const actionButtons = role === 'shipper'
+    ? `<div class="flex gap-1.5 pt-1">
+         <button onclick="applyChatToBookingScreen(false)" class="flex-1 py-2 bg-slate-800 text-white rounded-xl font-bold text-[11px] hover:bg-slate-700 transition">Điền vào Form</button>
+         <button onclick="applyChatToBookingScreen(true)" class="flex-1 py-2 bg-emerald-600 text-white rounded-xl font-bold text-[11px] hover:bg-emerald-700 transition">Đặt xe ngay</button>
+       </div>`
+    : (role === 'guest'
+      ? `<button onclick="toggleAiChat(); openAuthModal('register');" class="w-full py-2 bg-emerald-600 text-white rounded-xl font-bold text-[11px] hover:bg-emerald-700 transition">Đăng ký Chủ hàng để đặt chuyến này</button>`
+      : ``);
+
   return `
-    <div class="mt-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
-      <div class="font-extrabold text-emerald-800 text-[11px]"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i> AI Copilot · Báo giá niêm yết</div>
-      <div class="grid grid-cols-2 gap-1 text-[11px] text-slate-700">
-        <div>Lấy: <b>${HUBS[p.originKey].short}</b></div><div>Giao: <b>${HUBS[p.destKey].short}</b></div>
-        <div>Hàng: <b>${p.cargo} (${p.weightNum}T)</b></div><div>Quãng: <b>${p.km} km</b></div>
-        <div class="col-span-2">Giá (${p.tierName}): <b class="text-emerald-700">${p.price.toLocaleString('vi-VN')} đ</b></div>
+    <div class="mt-1 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
+      <div class="flex justify-between items-center">
+        <span class="font-extrabold text-emerald-900 text-[11px]"><i class="fa-solid fa-wand-magic-sparkles text-emerald-600 mr-1"></i> AI Copilot · Phân tích & Báo giá</span>
+        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-900">Tiết kiệm -${p.discountPct}%</span>
       </div>
-      <div class="flex gap-1.5">
-        <button onclick="applyChatToBookingScreen(false)" class="flex-1 py-1.5 bg-slate-800 text-white rounded-lg font-bold text-[11px] hover:bg-slate-700">Điền vào Form</button>
-        <button onclick="applyChatToBookingScreen(true)" class="flex-1 py-1.5 bg-emerald-600 text-white rounded-lg font-bold text-[11px] hover:bg-emerald-700">Đặt xe ngay</button>
+      ${supplyHtml}
+      <div class="grid grid-cols-2 gap-1.5 text-[11px] text-slate-700 bg-white p-2 rounded-xl border border-emerald-100">
+        <div>Lấy hàng: <b>${HUBS[p.originKey].short}</b></div>
+        <div>Giao hàng: <b>${HUBS[p.destKey].short}</b></div>
+        <div>Hàng hóa: <b>${p.cargo}</b></div>
+        <div>Khối lượng: <b>${p.weightNum} Tấn</b></div>
+        <div>Quãng đường: <b>${p.km} km</b></div>
+        <div>Giảm CO₂: <b class="text-emerald-700">${p.co2Saved} kg</b></div>
+        <div class="col-span-2 pt-1 border-t border-slate-100 flex justify-between items-center">
+          <span class="text-slate-500">${p.tierName}:</span>
+          <span class="text-sm font-black text-emerald-700">${p.price.toLocaleString('vi-VN')} đ</span>
+        </div>
       </div>
+      <div class="text-[10px] text-emerald-800">💡 Rẻ hơn <b>${saved.toLocaleString('vi-VN')} đ</b> so với thuê nguyên chuyến (~${p.marketPrice.toLocaleString('vi-VN')} đ).</div>
+      ${actionButtons}
     </div>
   `;
 }
 
-async function processAiChatMessage(text) {
-  appendChatBubble(formatMd(text), true);
-  const role = getEffectiveRole();
+// --- CÔNG CỤ 2: BÁO CÁO SỐ LƯỢNG NHÀ XE / TÀI XẾ ĐANG HOẠT ĐỘNG ---
+function toolAnalyzeLiveFleet(text) {
+  const allCarriers = getActiveCarriers();
+  const onlineCarriers = getOnlineCarriers();
+  const shippersCount = usersDB.filter(u => u.role === 'shipper' && u.status === 'Hoạt động').length;
+  const p = parseLogisticsText(text);
 
-  // 1. GỌI GEMINI AI THẬT (NẾU ĐÃ CÀI API KEY)
-  if (geminiApiKey) {
-    const tid = "typing-" + Date.now();
-    appendChatBubble(`<div class="flex items-center gap-1.5"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span><span class="text-[10px] text-slate-400 ml-1">Gemini AI đang trả lời...</span></div>`, false, tid);
-    aiChatHistory.push({ role: "user", parts: [{ text }] });
-    if (aiChatHistory.length > 10) aiChatHistory = aiChatHistory.slice(-10);
-
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: buildGeminiSystemPrompt() }] }, contents: aiChatHistory })
-      });
-      const data = await res.json();
-      document.getElementById(tid)?.remove();
-      let reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!res.ok || !reply) throw new Error(data.error?.message || "Lỗi kết nối Gemini API");
-
-      aiChatHistory.push({ role: "model", parts: [{ text: reply }] });
-      let extraHtml = '';
-
-      const cpMatch = reply.match(/\[\[COPILOT:(\{.*?\})\]\]/);
-      if (cpMatch) {
-        reply = reply.replace(cpMatch[0], '').trim();
-        try {
-          const obj = JSON.parse(cpMatch[1]);
-          if (role === 'shipper' && HUBS[obj.originKey] && HUBS[obj.destKey]) {
-            const tier = pricingConfig.tiers.find(t => t.id === obj.tierId) || pricingConfig.tiers[0];
-            const km = calcDistanceKm(obj.originKey, obj.destKey);
-            extraHtml += renderCopilotCard({
-              originKey: obj.originKey, destKey: obj.destKey,
-              cargo: obj.cargo || 'Hàng bách hóa', weightNum: obj.weightNum || 6,
-              tierId: tier.id, tierName: tier.name, km, price: calcTierPrice(tier, km, obj.weightNum || 6)
-            });
-          }
-        } catch (e) {}
-      }
-
-      const navMatch = reply.match(/\[\[NAV:([a-z]+)\]\]/);
-      if (navMatch) {
-        reply = reply.replace(navMatch[0], '').trim();
-        const t = navMatch[1];
-        if (t !== 'escrow' || role === 'admin') {
-          extraHtml += `<button onclick="switchTab('${t}'); toggleAiChat();" class="w-full mt-2 py-1.5 bg-emerald-600 text-white rounded-lg font-bold text-[11px]">Mở mục ${t.toUpperCase()} →</button>`;
-        }
-      }
-
-      appendChatBubble(formatMd(reply) + extraHtml);
-      return;
-    } catch (err) {
-      document.getElementById(tid)?.remove();
-      appendChatBubble(`<span class="text-amber-700 font-semibold">⚠️ Lỗi Gemini API (${err.message}). Chuyển sang bộ não dự phòng:</span>`);
-    }
+  let routeDetail = '';
+  if (p.hasExplicitRoute) {
+    const matched = getMatchingOnlineCarriers(p.originKey, p.destKey);
+    routeDetail = matched.length > 0
+      ? `<div class="mt-1.5 p-2 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px]">📍 Trên tuyến <b>${HUBS[p.originKey].short} ➔ ${HUBS[p.destKey].short}</b> hiện có <b>${matched.length} nhà xe đang Online</b> sẵn sàng nhận chuyến: <b>${matched.map(c => c.fullName).join(', ')}</b>.</div>`
+      : `<div class="mt-1.5 p-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px]">📍 Trên tuyến <b>${HUBS[p.originKey].short} ➔ ${HUBS[p.destKey].short}</b> hiện chưa có nhà xe nào cài tuyến cố định, nhưng hệ thống sẽ phát đơn tới toàn bộ <b>${onlineCarriers.length} nhà xe đang Online</b>.</div>`;
+  } else if (onlineCarriers.length > 0) {
+    const listStr = onlineCarriers.slice(0, 4).map(c => `• <b>${c.fullName}</b> (${HUBS[c.originHub || 'danang'].short} ➔ ${HUBS[c.destHub || 'quynhon'].short})`).join('<br/>');
+    routeDetail = `<div class="mt-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px]"><b>Các nhà xe đang Online:</b><br/>${listStr}</div>`;
   }
 
-  // 2. BỘ NÃO DỰ PHÒNG THÔNG MINH (KHI CHƯA NHẬP KEY)
-  const val = text.toLowerCase();
+  return `
+    <div>
+      <b>Dữ liệu đội xe trực tiếp trên TruckM4te:</b><br/>
+      • Nhà xe / Tài xế đang hoạt động: <b>${allCarriers.length}</b> (trong đó <b>${onlineCarriers.length}</b> đang bật Online)<br/>
+      • Chủ hàng đang hoạt động: <b>${shippersCount}</b> · Đơn chờ nhận: <b>${bookingsDB.filter(b => b.status === 'pending').length}</b>
+      ${routeDetail}
+    </div>
+  `;
+}
+
+// --- CÔNG CỤ 3: LỌC ĐƠN THẬT CHO NHÀ XE ---
+function toolFindReturnJobsForCarrier(rawText) {
+  const pending = bookingsDB.filter(b => b.status === 'pending');
+  if (pending.length === 0) {
+    return `Hiện chưa có đơn hàng mới nào đang chờ nhận. Bạn hãy giữ công tắc <b>Online</b> ở mục <b>Nhận chuyến</b>, ngay khi Chủ hàng đặt đơn tôi sẽ báo ngay!`;
+  }
+  const val = rawText.toLowerCase();
+  let matched = pending.filter(j => val.includes(HUBS[j.originKey].short.toLowerCase()) || val.includes(HUBS[j.destKey].short.toLowerCase()));
+  if (matched.length === 0) matched = pending;
+
+  const cards = matched.slice(0, 3).map(j => {
+    const net = Math.round(j.rawPrice * (1 - pricingConfig.platformFeePercent / 100));
+    return `
+      <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+        <div class="flex justify-between items-center"><span class="font-mono font-black text-emerald-700">#${j.code}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800">${j.distanceKm} km</span></div>
+        <div class="font-bold text-slate-900">${j.route} · ${j.cargo}</div>
+        <div class="flex justify-between items-center text-[11px]"><span class="text-slate-500">Thực nhận:</span><b class="text-emerald-700">${net.toLocaleString('vi-VN')} đ</b></div>
+        <button onclick="driverAcceptJob('${j.code}'); toggleAiChat();" class="w-full py-1.5 bg-emerald-600 text-white rounded-lg font-bold text-[11px] hover:bg-emerald-700">Nhận chuyến #${j.code} ngay</button>
+      </div>
+    `;
+  }).join('');
+
+  return `Tôi đã quét sàn và tìm thấy <b>${matched.length} đơn hàng thật</b> phù hợp chiều quay đầu:${cards}`;
+}
+
+// --- CÔNG CỤ 4: KIỂM TOÁN ESCROW (ĐỘC QUYỀN ADMIN) ---
+function toolAuditEscrowForAdmin() {
+  const locked = bookingsDB.filter(x => x.escrowStatus.includes('khóa') || x.escrowStatus.includes('Chờ Admin'));
+  const done = bookingsDB.filter(x => x.escrowStatus === 'Đã giải ngân e-POD');
+  const lockedSum = locked.reduce((a, b) => a + b.rawPrice, 0);
+  const doneSum = done.reduce((a, b) => a + b.rawPrice, 0);
+  const feeTotal = Math.round((lockedSum + doneSum) * (pricingConfig.platformFeePercent / 100));
+
+  return `
+    <b>Báo cáo kiểm toán Ví Ký quỹ Escrow:</b>
+    <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1 text-[11px]">
+      <div class="flex justify-between"><span>Đang khóa an toàn (${locked.length} đơn):</span><b class="text-amber-800">${lockedSum.toLocaleString('vi-VN')} đ</b></div>
+      <div class="flex justify-between"><span>Đã giải ngân e-POD (${done.length} đơn):</span><b class="text-emerald-700">${doneSum.toLocaleString('vi-VN')} đ</b></div>
+      <div class="flex justify-between pt-1 border-t border-amber-200"><span>Phí sàn thu (${pricingConfig.platformFeePercent}%):</span><b class="text-slate-900">+${feeTotal.toLocaleString('vi-VN')} đ</b></div>
+    </div>
+    <button onclick="switchTab('escrow'); toggleAiChat();" class="w-full py-2 bg-amber-600 text-white rounded-xl font-bold text-[11px] hover:bg-amber-700">Mở Sổ cái Ví Escrow →</button>
+  `;
+}
+
+// --- BỘ PHÂN TÍCH ĐA Ý ĐỊNH (MULTI-INTENT ENGINE) ---
+function processAiChatMessage(text) {
+  appendChatBubble(formatMd(text), true);
+  const tid = "typing-" + Date.now();
+  appendChatBubble(`<div class="flex items-center gap-1.5 py-0.5"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>`, false, tid);
+
+  setTimeout(() => {
+    document.getElementById(tid)?.remove();
+    appendChatBubble(generateSmartCopilotResponse(text));
+  }, 380);
+}
+
+function generateSmartCopilotResponse(text) {
+  const val = text.toLowerCase().trim();
+  const role = getEffectiveRole();
+  const parts = [];
+
+  // 1. Tra cứu mã đơn cụ thể (TM-xxx)
   const codeMatch = text.toUpperCase().match(/TM-\d{3}/);
   if (codeMatch) {
     const found = getVisibleBookingsForCurrentUser().find(b => b.code === codeMatch[0]);
     if (found) {
-      appendChatBubble(`<b>Đơn #${found.code}:</b> ${found.route} · ${found.cargo} · Tiến độ <b>${found.progress}%</b> (${found.province}).<button onclick="selectTracking('${found.code}'); switchTab('tracking'); toggleAiChat();" class="w-full mt-2 py-1.5 bg-emerald-600 text-white rounded-lg font-bold text-[11px]">Xem bản đồ GPS →</button>`);
-      return;
+      parts.push(`<b>Chi tiết vận đơn #${found.code}:</b><br/>• Tuyến: <b>${found.route}</b> (${found.distanceKm} km)<br/>• Hàng: ${found.cargo} (${found.tierName})<br/>• Tiến độ: <b>${found.progress}%</b> — ${found.province}<br/>• Nhà xe: ${found.carrier}<button onclick="selectTracking('${found.code}'); switchTab('tracking'); toggleAiChat();" class="w-full mt-1.5 py-2 bg-emerald-600 text-white rounded-xl font-bold text-[11px]">Mở bản đồ GPS #${found.code} →</button>`);
+    } else {
+      parts.push(`Không tìm thấy mã đơn <b>#${codeMatch[0]}</b> trong tài khoản của bạn.`);
     }
   }
 
-  if (role === 'shipper' && /(\d+\s*(tấn|tan|t\b))|((từ|ở).+(đi|về|đến|ra|vào))|(thùng bạt|thùng kín|đông lạnh)/i.test(val) && !val.includes('cách')) {
-    appendChatBubble("AI Copilot đã tính giá niêm yết cho tuyến của bạn:" + renderCopilotCard(parseLogisticsText(text)));
-    return;
+  // 2. Hỏi số lượng chủ xe / tài xế đang hoạt động / nguồn cung trên tuyến
+  if (/(bao nhiêu|số lượng|có mấy|danh sách|ai đang).*(nhà xe|chủ xe|tài xế|xe|chủ hàng|user)/i.test(val) || /(nhà xe|chủ xe|tài xế).*(hoạt động|online|rảnh|nhận chuyến)/i.test(val)) {
+    parts.push(toolAnalyzeLiveFleet(text));
   }
 
-  if (val.includes('escrow') || val.includes('ký quỹ')) {
-    appendChatBubble(role === 'admin'
-      ? `Mở sổ cái Escrow:<button onclick="switchTab('escrow'); toggleAiChat();" class="w-full mt-1 py-1.5 bg-amber-600 text-white rounded-lg font-bold">Vào Ví Escrow</button>`
-      : `<b>Ví Ký quỹ Escrow</b> do bộ phận Quản trị (Admin) quản lý bảo mật để đảm bảo an toàn dòng tiền cho Chủ hàng và Nhà xe.`);
-    return;
+  // 3. Phân tích nhu cầu gửi hàng & Báo giá dựa trên nguồn cung thực tế
+  const hasRouteOrWeight = /(\d+\s*(tấn|tan|t\b|kg))|((từ|ở).+(đi|về|đến|ra|vào))|(đà nẵng|quy nhơn|quảng ngãi|quảng nam|huế|hà nội).*(đà nẵng|quy nhơn|quảng ngãi|quảng nam|huế|hà nội)|(thùng bạt|thùng kín|đông lạnh)/i.test(val);
+  if (hasRouteOrWeight && !val.includes('hướng dẫn') && !val.includes('tìm đơn') && role !== 'carrier') {
+    const p = parseLogisticsText(text);
+    parts.push(toolRenderQuoteCard(p, role));
   }
 
-  if (val.includes('thống kê') && role === 'admin') {
-    const sum = bookingsDB.reduce((a, b) => a + b.rawPrice, 0);
-    appendChatBubble(`<b>Hệ thống hiện có:</b> ${usersDB.length} tài khoản · ${bookingsDB.length} chuyến đặt xe · Tổng Escrow: <b>${sum.toLocaleString('vi-VN')} đ</b>.`);
-    return;
+  // 4. Nhà xe hỏi tìm đơn hàng thật
+  if (role === 'carrier' && /(tìm đơn|tìm chuyến|có đơn|cuốc|hàng chiều về|nhận hàng)/i.test(val)) {
+    parts.push(toolFindReturnJobsForCarrier(text));
   }
 
-  if (val.includes('đăng ký') || val.includes('giới thiệu')) {
-    appendChatBubble(`<b>TruckM4te</b> giúp Chủ hàng đặt xe chiều về tiết kiệm 20–30% và Nhà xe tăng thêm doanh thu chiều quay đầu. Bấm nút <b>Đăng ký</b> ở góc trên để tạo tài khoản và sử dụng ngay!`);
-    return;
+  // 5. Hỏi về Ví Escrow
+  if (/(escrow|ký quỹ|giải ngân|hoàn tiền)/i.test(val)) {
+    parts.push(role === 'admin'
+      ? toolAuditEscrowForAdmin()
+      : `<b>Ví Ký quỹ Escrow:</b> Tiền cước được giữ an toàn dưới sự giám sát độc quyền của <b>Admin</b> và chỉ giải ngân cho Nhà xe sau khi hoàn tất giao hàng (e-POD).`);
   }
 
-  if (val.includes('phí') || val.includes('thu nhập') || val.includes('giá')) {
-    appendChatBubble(`Phí sàn hiện tại là <b>${pricingConfig.platformFeePercent}%</b>/chuyến. Giá niêm yết cố định từ <b>${pricingConfig.tiers[0].ratePerKm.toLocaleString('vi-VN')}đ/km</b> (Thùng bạt).`);
-    return;
+  // 6. Admin hỏi thống kê toàn hệ thống
+  if (role === 'admin' && /(thống kê|toàn sàn|tổng quan)/i.test(val) && parts.length === 0) {
+    parts.push(toolAnalyzeLiveFleet(text) + `<button onclick="switchTab('admin'); toggleAiChat();" class="w-full mt-2 py-2 bg-slate-900 text-white rounded-xl font-bold text-[11px]">Mở Bảng điều khiển Admin →</button>`);
   }
 
-  if (val.includes('hướng dẫn') || val.includes('cách')) {
-    if (role === 'carrier') appendChatBubble(`<b>Hướng dẫn Nhà xe:</b> Bật nút <b>Online</b> ở mục Nhận chuyến → Chọn đơn hàng thật từ Chủ hàng và bấm <b>Nhận chuyến ngay</b> → Cập nhật tiến độ giao hàng.`);
-    else if (role === 'shipper') appendChatBubble(`<b>Hướng dẫn Chủ hàng:</b> Chọn Điểm lấy/giao hàng (hoặc nhắn trực tiếp cho tôi) → Chọn hạng xe giá niêm yết → Bấm <b>Đặt xe ngay</b> để gửi đơn tới Nhà xe.`);
-    else appendChatBubble(`Hãy bấm <b>Đăng ký</b> hoặc <b>Đăng nhập</b> ở góc trên cùng để mở toàn bộ tính năng theo đúng vai trò của bạn.`);
-    return;
+  // 7. Hỏi đơn hàng của tôi / GPS
+  if (/(đơn hàng của tôi|kiểm tra đơn|tra đơn|gps|theo dõi)/i.test(val) && !codeMatch) {
+    if (role === 'guest') {
+      parts.push(`Bạn cần đăng nhập để xem và theo dõi GPS đơn hàng.<button onclick="toggleAiChat(); openAuthModal('login');" class="w-full mt-1 py-2 bg-emerald-600 text-white rounded-xl font-bold text-[11px]">Đăng nhập ngay</button>`);
+    } else {
+      const list = getVisibleBookingsForCurrentUser();
+      if (list.length === 0) parts.push(`Tài khoản của bạn hiện chưa có chuyến xe nào.`);
+      else {
+        const latest = list[0];
+        parts.push(`Bạn có <b>${list.length} chuyến</b>. Gần nhất là <b>#${latest.code}</b> (${latest.route}, tiến độ <b>${latest.progress}%</b>).<button onclick="selectTracking('${latest.code}'); switchTab('tracking'); toggleAiChat();" class="w-full mt-1 py-2 bg-emerald-600 text-white rounded-xl font-bold text-[11px]">Xem GPS #${latest.code} →</button>`);
+      }
+    }
   }
 
-  appendChatBubble(`Tôi đã nhận được câu hỏi của bạn! Mẹo: Bấm biểu tượng <b>⚙️</b> trên góc khung chat để dán <b>Gemini API Key miễn phí</b> giúp AI trò chuyện tự do mọi chủ đề và đặt xe tự động qua Copilot.`);
+  // 8. Hỏi thu nhập / ESG / CO2
+  if (/(thu nhập|doanh thu|esg|co2|xanh)/i.test(val) && parts.length === 0) {
+    const list = getVisibleBookingsForCurrentUser();
+    const totalCo2 = list.reduce((a, b) => a + (b.co2Saved || 0), 0);
+    if (role === 'carrier') {
+      const earn = Math.round(list.reduce((a, b) => a + b.rawPrice, 0) * (1 - pricingConfig.platformFeePercent / 100));
+      parts.push(`<b>Tổng hợp Nhà xe:</b> Đã nhận <b>${list.length} chuyến</b> · Thu nhập thực nhận: <b>${earn.toLocaleString('vi-VN')} đ</b> · Cắt giảm: <b>${totalCo2} kg CO₂</b> (chuẩn GRI 305).`);
+    } else {
+      parts.push(`<b>Logistics Xanh (ESG):</b> Mỗi km ghép xe chiều về giúp giảm trung bình <b>0.37 kg CO₂</b>, hỗ trợ xuất báo cáo chuẩn <b>GRI 305</b>.`);
+    }
+  }
+
+  // 9. Hỏi bảng giá / phí sàn chung (khi chưa xuất thẻ báo giá tuyến cụ thể)
+  if (/(bảng giá|giá cước|phí sàn|tính giá)/i.test(val) && !hasRouteOrWeight) {
+    const t = pricingConfig.tiers;
+    parts.push(`<b>Bảng giá niêm yết cố định:</b><br/>• ${t[0].name}: <b>${t[0].ratePerKm.toLocaleString('vi-VN')}đ/km</b> (-${t[0].discountPct}%)<br/>• ${t[1].name}: <b>${t[1].ratePerKm.toLocaleString('vi-VN')}đ/km</b> (-${t[1].discountPct}%)<br/>• ${t[2].name}: <b>${t[2].ratePerKm.toLocaleString('vi-VN')}đ/km</b> (-${t[2].discountPct}%)<br/>• Phí nền tảng: <b>${pricingConfig.platformFeePercent}%</b>/chuyến.`);
+  }
+
+  // 10. Hỏi hướng dẫn sử dụng / đăng ký / giới thiệu dự án
+  if (/(hướng dẫn|cách|đăng ký|dùng|dự án|vấn đề|là gì)/i.test(val) && parts.length === 0) {
+    if (role === 'shipper') parts.push(`<b>Hướng dẫn Chủ hàng:</b> 1. Vào <b>Đặt xe ngay</b> (hoặc nhắn tuyến + số tấn vào đây) → 2. Chọn hạng xe giá cố định → 3. Bấm <b>Đặt xe ngay</b> & theo dõi GPS.`);
+    else if (role === 'carrier') parts.push(`<b>Hướng dẫn Nhà xe:</b> 1. Vào <b>Nhận chuyến</b>, cài tuyến chiều về & bật <b>Online</b> → 2. Bấm <b>Nhận chuyến ngay</b> → 3. Cập nhật tiến độ đến hoàn tất e-POD.`);
+    else if (role === 'admin') parts.push(`<b>Hướng dẫn Admin:</b> Quản lý User & chỉnh bảng giá tại <b>Tổng quan Admin</b>; kiểm soát dòng tiền & duyệt giải ngân tại <b>Ví Escrow</b>.`);
+    else parts.push(`<b>TruckM4te</b> giải quyết bài toán 40–60% xe tải chạy rỗng chiều về. Bấm <b>Đăng ký</b> chọn vai trò Chủ hàng hoặc Nhà xe để trải nghiệm đặt & nhận chuyến thật!<button onclick="toggleAiChat(); openAuthModal('register');" class="w-full mt-1 py-2 bg-emerald-600 text-white rounded-xl font-bold text-[11px]">Đăng ký ngay</button>`);
+  }
+
+  // Nếu đã ghép được 1 hoặc nhiều câu trả lời chi tiết -> trả về ngay
+  if (parts.length > 0) return parts.join('<hr class="my-2 border-slate-100"/>');
+
+  // 11. Giao tiếp tự nhiên
+  if (/^(chào|hi|hello|alo|hey|xin chào)/i.test(val)) {
+    return `Chào bạn! Tôi là <b>TruckM4te AI Copilot</b>. Tôi đang kết nối trực tiếp dữ liệu toàn sàn (hiện có <b>${getOnlineCarriers().length} nhà xe Online</b> và <b>${bookingsDB.filter(b => b.status === 'pending').length} đơn chờ nhận</b>). Bạn cần tôi kiểm tra tuyến nào?`;
+  }
+  if (/(cảm ơn|thanks|ok|tuyệt|hay quá)/i.test(val)) {
+    return `Rất vui được hỗ trợ bạn! Bất cứ khi nào cần kiểm tra nguồn xe, báo giá tuyến mới hoặc tra cứu đơn GPS, cứ nhắn cho tôi nhé.`;
+  }
+
+  // 12. Fallback phân tích thông minh
+  return `Tôi đã đọc yêu cầu của bạn nhưng cần thêm chút thông tin cụ thể để tra cứu dữ liệu sàn chính xác nhất. Bạn có thể hỏi theo các kiểu như:<br/>• <i>"Hiện có bao nhiêu nhà xe đang hoạt động từ Đà Nẵng đi Quy Nhơn?"</i><br/>• <i>"Báo giá 6 tấn nông sản Đà Nẵng đi Quy Nhơn xe thùng bạt"</i><br/>• <i>"Kiểm tra đơn hàng của tôi"</i> hoặc <i>"Báo cáo Ví Escrow"</i> (Admin).`;
 }
 
 function applyChatToBookingScreen(autoBook = false) {
@@ -933,7 +1138,7 @@ function applyChatToBookingScreen(autoBook = false) {
 let chatRecActive = false;
 function toggleAiChatVoice() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) return alert("Trình duyệt không hỗ trợ ghi âm.");
+  if (!SR) return alert("Trình duyệt không hỗ trợ ghi âm (Hãy dùng Chrome/Edge/Cốc Cốc).");
   const rec = new SR(); rec.lang = 'vi-VN';
   const btn = document.getElementById('aiChatMicBtn');
   if (!chatRecActive) {
