@@ -3,7 +3,6 @@
 // ==========================================
 const FIREBASE_DB_URL = "https://truckm4te-default-rtdb.asia-southeast1.firebasedatabase.app";
 const MAX_CARGO_WEIGHT = 3.5;
-
 let currentUser = null;
 let activeTabName = 'home';
 let selectedTierId = 'bat';
@@ -20,42 +19,683 @@ function clampCargoWeight(val, fallback = 3) {
   return Math.min(MAX_CARGO_WEIGHT, Math.max(0.5, +num.toFixed(1)));
 }
 
-// ĐẦY ĐỦ 34 TỈNH / THÀNH PHỐ CỦA VIỆT NAM KÈM XÃ / PHƯỜNG ĐẶC TRƯNG & TỌA ĐỘ
+// ==========================================
+// ĐẦY ĐỦ 34 TỈNH / THÀNH PHỐ & XÃ / PHƯỜNG / ĐẶC KHU (SAU SÁP NHẬP)
+// ==========================================
 const HUBS = {
-  hanoi:     { name: "TP. Hà Nội", short: "Hà Nội", coords: [21.0285, 105.8542], wards: ["Phường Hoàn Kiếm", "Phường Ba Đình", "Phường Đống Đa", "Phường Cầu Giấy", "Phường Thanh Xuân", "Phường Hoàng Mai", "Phường Long Biên", "Phường Hà Đông", "Xã Đông Anh", "Xã Gia Lâm", "Xã Thanh Trì", "Xã Thường Tín"] },
-  hue:       { name: "TP. Huế", short: "Huế", coords: [16.4637, 107.5909], wards: ["Phường Thuận Hóa", "Phường Phú Xuân", "Phường Hương Thủy", "Phường Hương Trà", "Phường Phong Điền", "Xã Phú Lộc", "Xã Quảng Điền", "Xã A Lưới"] },
-  quangninh: { name: "Quảng Ninh", short: "Quảng Ninh", coords: [20.9516, 107.0748], wards: ["Phường Hạ Long", "Phường Bãi Cháy", "Phường Cẩm Phả", "Phường Uông Bí", "Phường Móng Cái", "Phường Đông Triều", "Phường Quảng Yên", "Xã Vân Đồn", "Xã Cô Tô"] },
-  caobang:   { name: "Cao Bằng", short: "Cao Bằng", coords: [22.6657, 106.2522], wards: ["Phường Thục Phán", "Phường Nùng Trí Cao", "Phường Tân Giang", "Xã Trùng Khánh", "Xã Nguyên Bình", "Xã Bảo Lâm", "Xã Quảng Uyên"] },
-  langson:   { name: "Lạng Sơn", short: "Lạng Sơn", coords: [21.8537, 106.7615], wards: ["Phường Đông Kinh", "Phường Kỳ Lừa", "Phường Tam Thanh", "Xã Cao Lộc", "Xã Hữu Lũng", "Xã Văn Lãng", "Xã Lộc Bình"] },
-  laichau:   { name: "Lai Châu", short: "Lai Châu", coords: [22.3964, 103.4703], wards: ["Phường Tân Phong", "Phường Đoàn Kết", "Xã Tam Đường", "Xã Phong Thổ", "Xã Mường Tè", "Xã Than Uyên"] },
-  dienbien:  { name: "Điện Biên", short: "Điện Biên", coords: [21.3860, 103.0230], wards: ["Phường Điện Biên Phủ", "Phường Mường Thanh", "Phường Mường Lay", "Xã Tuần Giáo", "Xã Mường Ảng", "Xã Nậm Pồ"] },
-  sonla:     { name: "Sơn La", short: "Sơn La", coords: [21.3256, 103.9188], wards: ["Phường Tô Hiệu", "Phường Chiềng An", "Phường Mộc Châu", "Phường Thảo Nguyên", "Xã Mai Sơn", "Xã Thuận Châu", "Xã Phù Yên"] },
-  thanhhoa:  { name: "Thanh Hóa", short: "Thanh Hóa", coords: [19.8067, 105.7852], wards: ["Phường Hạc Thành", "Phường Hàm Rồng", "Phường Sầm Sơn", "Phường Bỉm Sơn", "Phường Nghi Sơn", "Xã Hoằng Hóa", "Xã Thọ Xuân"] },
-  nghean:    { name: "Nghệ An", short: "Nghệ An", coords: [18.6796, 105.6813], wards: ["Phường Trường Vinh", "Phường Thành Vinh", "Phường Cửa Lò", "Phường Hoàng Mai", "Phường Thái Hòa", "Xã Diễn Châu", "Xã Nghi Lộc"] },
-  hatinh:    { name: "Hà Tĩnh", short: "Hà Tĩnh", coords: [18.3559, 105.8877], wards: ["Phường Thành Sen", "Phường Trần Phú", "Phường Sông Trí", "Phường Kỳ Anh", "Xã Can Lộc", "Xã Nghi Xuân"] },
-  tuyenquang:{ name: "Tuyên Quang", short: "Tuyên Quang", coords: [21.8233, 105.2142], wards: ["Phường Minh Xuân", "Phường An Tường", "Phường Hà Giang 1", "Phường Hà Giang 2", "Xã Hàm Yên", "Xã Sơn Dương", "Xã Đồng Văn", "Xã Mèo Vạc"] },
-  laocai:    { name: "Lào Cai", short: "Lào Cai", coords: [22.4856, 103.9707], wards: ["Phường Lào Cai", "Phường Cam Đường", "Phường Sa Pa", "Phường Yên Bái", "Phường Nam Cường", "Xã Nghĩa Lộ", "Xã Văn Yên"] },
-  thainguyen:{ name: "Thái Nguyên", short: "Thái Nguyên", coords: [21.5928, 105.8442], wards: ["Phường Phan Đình Phùng", "Phường Tích Lương", "Phường Sông Công", "Phường Phổ Yên", "Phường Bắc Kạn", "Xã Đại Từ", "Xã Phú Lương"] },
-  phutho:    { name: "Phú Thọ", short: "Phú Thọ", coords: [21.3227, 105.4019], wards: ["Phường Việt Trì", "Phường Nông Trang", "Phường Phú Thọ", "Phường Vĩnh Yên", "Phường Vĩnh Phúc", "Phường Hòa Bình", "Xã Thanh Thủy"] },
-  bacninh:   { name: "Bắc Ninh", short: "Bắc Ninh", coords: [21.1861, 106.0763], wards: ["Phường Kinh Bắc", "Phường Vũ Ninh", "Phường Từ Sơn", "Phường Bắc Giang", "Phường Tân An", "Xã Yên Phong", "Xã Tiên Du"] },
-  hungyen:   { name: "Hưng Yên", short: "Hưng Yên", coords: [20.6464, 106.0511], wards: ["Phường Phố Hiến", "Phường Mỹ Hào", "Phường Thái Bình", "Phường Trần Hưng Đạo", "Xã Văn Giang", "Xã Khoái Châu", "Xã Tiền Hải"] },
-  haiphong:  { name: "TP. Hải Phòng", short: "Hải Phòng", coords: [20.8449, 106.6881], wards: ["Phường Hồng Bàng", "Phường Ngô Quyền", "Phường Lê Chân", "Phường Hải An", "Phường Kiến An", "Phường Thủy Nguyên", "Phường Hải Dương", "Xã Cát Hải"] },
-  ninhbinh:  { name: "Ninh Bình", short: "Ninh Bình", coords: [20.2506, 105.9745], wards: ["Phường Hoa Lư", "Phường Tam Điệp", "Phường Phủ Lý", "Phường Nam Định", "Phường Thành Nam", "Xã Gia Viễn", "Xã Kim Sơn"] },
-  quangtri:  { name: "Quảng Trị", short: "Quảng Trị", coords: [16.7504, 107.1854], wards: ["Phường Đồng Hới", "Phường Đồng Thuận", "Phường Đông Hà", "Phường Quảng Trị", "Xã Vĩnh Linh", "Xã Lệ Thủy", "Xã Ba Đồn"] },
-  danang:    { name: "TP. Đà Nẵng", short: "Đà Nẵng", coords: [16.0544, 108.2022], wards: ["Phường Hải Châu", "Phường Thanh Khê", "Phường An Khê", "Phường Sơn Trà", "Phường Ngũ Hành Sơn", "Phường Liên Chiểu", "Phường Hòa Khánh", "Phường Cẩm Lệ", "Phường Tam Kỳ", "Phường Hội An", "Phường Điện Bàn", "Xã Hòa Vang", "Xã Đại Lộc", "Xã Núi Thành"] },
-  quangngai: { name: "Quảng Ngãi", short: "Quảng Ngãi", coords: [15.1214, 108.8044], wards: ["Phường Cẩm Thành", "Phường Nghĩa Lộ", "Phường Đức Phổ", "Phường Kon Tum", "Phường Đắk Cấm", "Xã Bình Sơn", "Xã Tịnh Phong", "Xã Đắk Hà", "Xã Ngọc Hồi"] },
-  gialai:    { name: "Gia Lai", short: "Gia Lai", coords: [13.9833, 108.0000], wards: ["Phường Pleiku", "Phường Hội Phú", "Phường Quy Nhơn", "Phường Quy Nhơn Đông", "Phường An Nhơn", "Phường Hoài Nhơn", "Xã Tuy Phước", "Xã Phù Cát", "Xã Chư Sê"] },
-  khanhhoa:  { name: "Khánh Hòa", short: "Khánh Hòa", coords: [12.2388, 109.1967], wards: ["Phường Nha Trang", "Phường Tây Nha Trang", "Phường Cam Ranh", "Phường Ninh Hòa", "Phường Phan Rang", "Phường Bảo An", "Xã Diên Khánh", "Xã Ninh Hải"] },
-  lamdong:   { name: "Lâm Đồng", short: "Lâm Đồng", coords: [11.9404, 108.4583], wards: ["Phường Xuân Hương - Đà Lạt", "Phường Cam Ly - Đà Lạt", "Phường Bảo Lộc", "Phường Bắc Gia Nghĩa", "Phường Phan Thiết", "Phường Mũi Né", "Phường La Gi", "Xã Đức Trọng"] },
-  daklak:    { name: "Đắk Lắk", short: "Đắk Lắk", coords: [12.6667, 108.0500], wards: ["Phường Buôn Ma Thuột", "Phường Thành Nhất", "Phường Buôn Hồ", "Phường Tuy Hòa", "Phường Phú Yên", "Phường Sông Cầu", "Xã Ea Kar", "Xã Krông Pắc"] },
-  tphcm:     { name: "TP. Hồ Chí Minh", short: "TP.HCM", coords: [10.8231, 106.6297], wards: ["Phường Sài Gòn", "Phường Bến Thành", "Phường Tân Định", "Phường Chợ Lớn", "Phường Thủ Đức", "Phường Bình Dương", "Phường Thủ Dầu Một", "Phường Dĩ An", "Phường Thuận An", "Phường Vũng Tàu", "Phường Bà Rịa", "Xã Củ Chi", "Xã Hóc Môn", "Xã Bình Chánh", "Xã Nhà Bè"] },
-  dongnai:   { name: "Đồng Nai", short: "Đồng Nai", coords: [10.9574, 106.8426], wards: ["Phường Trấn Biên", "Phường Biên Hòa", "Phường Long Khánh", "Phường Bình Phước", "Phường Đồng Xoài", "Phường Phước Long", "Xã Long Thành", "Xã Nhơn Trạch", "Xã Trảng Bom"] },
-  tayninh:   { name: "Tây Ninh", short: "Tây Ninh", coords: [11.3100, 106.0983], wards: ["Phường Tân Ninh", "Phường Long An", "Phường Tân An", "Phường Kiến Tường", "Phường Trảng Bàng", "Phường Hòa Thành", "Xã Bến Lức", "Xã Đức Hòa"] },
-  dongthap:  { name: "Đồng Tháp", short: "Đồng Tháp", coords: [10.4938, 105.6882], wards: ["Phường Mỹ Tho", "Phường Đạo Thạnh", "Phường Cao Lãnh", "Phường Sa Đéc", "Phường Hồng Ngự", "Xã Cai Lậy", "Xã Châu Thành"] },
-  angiang:   { name: "An Giang", short: "An Giang", coords: [10.3864, 105.4352], wards: ["Phường Long Xuyên", "Phường Châu Đốc", "Phường Rạch Giá", "Phường Hà Tiên", "Đặc khu Phú Quốc", "Đặc khu Thổ Châu", "Xã Thoại Sơn"] },
-  vinhlong:  { name: "Vĩnh Long", short: "Vĩnh Long", coords: [10.2397, 105.9572], wards: ["Phường Long Châu", "Phường Phước Hậu", "Phường Bến Tre", "Phường Trà Vinh", "Phường Nguyệt Hóa", "Xã Bình Minh", "Xã Mỏ Cày"] },
-  cantho:    { name: "TP. Cần Thơ", short: "Cần Thơ", coords: [10.0452, 105.7469], wards: ["Phường Ninh Kiều", "Phường Cái Răng", "Phường Bình Thủy", "Phường Vị Thanh", "Phường Sóc Trăng", "Phường Ngã Bảy", "Xã Phong Điền", "Xã Châu Thành"] },
-  camau:     { name: "Cà Mau", short: "Cà Mau", coords: [9.1769, 105.1500], wards: ["Phường An Xuyên", "Phường Tân Thành", "Phường Bạc Liêu", "Phường Vĩnh Trạch", "Phường Giá Rai", "Xã Năm Căn", "Xã Trần Văn Thời"] }
+  hanoi: {
+    name: "TP. Hà Nội", short: "Hà Nội", coords: [21.0285, 105.8542],
+    wards: [
+      "Phường Hoàn Kiếm", "Phường Ba Đình", "Phường Ngọc Hà", "Phường Giảng Võ", "Phường Đống Đa",
+      "Phường Kim Liên", "Phường Văn Miếu - Quốc Tử Giám", "Phường Láng", "Phường Ô Chợ Dừa",
+      "Phường Hai Bà Trưng", "Phường Vĩnh Tuy", "Phường Bạch Mai", "Phường Cầu Giấy", "Phường Nghĩa Đô",
+      "Phường Yên Hòa", "Phường Tây Hồ", "Phường Phú Thượng", "Phường Thanh Xuân", "Phường Khương Đình",
+      "Phường Phương Liệt", "Phường Hoàng Mai", "Phường Vĩnh Hưng", "Phường Định Công", "Phường Tương Mai",
+      "Phường Hoàng Liệt", "Phường Yên Sở", "Phường Long Biên", "Phường Bồ Đề", "Phường Việt Hưng",
+      "Phường Phúc Lợi", "Phường Hà Đông", "Phường Dương Nội", "Phường Yên Nghĩa", "Phường Phú Lương",
+      "Phường Kiến Hưng", "Phường Tây Mỗ", "Phường Đại Mỗ", "Phường Từ Liêm", "Phường Xuân Phương",
+      "Phường Tây Tựu", "Phường Thượng Cát", "Phường Đông Ngạc", "Phường Phú Diễn", "Phường Sơn Tây",
+      "Phường Tùng Thiện", "Phường Chương Mỹ", "Xã Đông Anh", "Xã Thư Lâm", "Xã Phúc Thịnh",
+      "Xã Thiên Lộc", "Xã Vĩnh Thanh", "Xã Gia Lâm", "Xã Thuận An", "Xã Bát Tràng", "Xã Phù Đổng",
+      "Xã Thanh Trì", "Xã Đại Thanh", "Xã Nam Phù", "Xã Ngọc Hồi", "Xã Thường Tín", "Xã Hồng Vân",
+      "Xã Thượng Phúc", "Xã Chương Dương", "Xã Phú Xuyên", "Xã Phượng Dực", "Xã Chuyên Mỹ", "Xã Đại Xuyên",
+      "Xã Thanh Oai", "Xã Bình Minh", "Xã Tam Hưng", "Xã Dân Hòa", "Xã Mỹ Đức", "Xã Hồng Sơn",
+      "Xã Phúc Sơn", "Xã Hương Sơn", "Xã Ứng Hòa", "Xã Vân Đình", "Xã Ứng Thiên", "Xã Hòa Xá",
+      "Xã Phú Nghĩa", "Xã Xuân Mai", "Xã Trần Phú", "Xã Hòa Phú", "Xã Quảng Bị", "Xã Minh Châu",
+      "Xã Quảng Oai", "Xã Vật Lại", "Xã Cổ Đô", "Xã Bất Bạt", "Xã Suối Hai", "Xã Ba Vì", "Xã Yên Bài",
+      "Xã Phúc Thọ", "Xã Phúc Lộc", "Xã Hát Môn", "Xã Đan Phượng", "Xã Ô Diên", "Xã Liên Minh",
+      "Xã Hoài Đức", "Xã Dương Hòa", "Xã Sơn Đồng", "Xã An Khánh", "Xã Quốc Oai", "Xã Kiều Phú",
+      "Xã Phú Cát", "Xã Hưng Đạo", "Xã Thạch Thất", "Xã Hạ Bằng", "Xã Tây Phương", "Xã Hòa Lạc",
+      "Xã Yên Xuân", "Xã Mê Linh", "Xã Yên Lãng", "Xã Tiến Thắng", "Xã Quang Minh", "Xã Sóc Sơn",
+      "Xã Đa Phúc", "Xã Nội Bài", "Xã Trung Giã", "Xã Kim Anh"
+    ]
+  },
+  hue: {
+    name: "TP. Huế", short: "Huế", coords: [16.4637, 107.5909],
+    wards: [
+      "Phường Thuận Hóa", "Phường Phú Xuân", "Phường Dương Nỗ", "Phường Hương Thủy", "Phường Phú Bài",
+      "Phường Thanh Thủy", "Phường Hương Trà", "Phường Kim Trà", "Phường Phong Điền", "Phường Phong Dinh",
+      "Phường Phong Phú", "Xã Phú Lộc", "Xã Chân Mây - Lăng Cô", "Xã Vinh Lộc", "Xã Hưng Lộc",
+      "Xã Lộc An", "Xã Phú Vinh", "Xã Phú Hồ", "Xã Quảng Điền", "Xã Đan Điền", "Xã Bình Điền",
+      "Xã A Lưới 1", "Xã A Lưới 2", "Xã A Lưới 3", "Xã A Lưới 4", "Xã A Lưới 5"
+    ]
+  },
+  quangninh: {
+    name: "Quảng Ninh", short: "Quảng Ninh", coords: [20.9516, 107.0748],
+    wards: [
+      "Phường Hạ Long", "Phường Hồng Gai", "Phường Bãi Cháy", "Phường Tuần Châu", "Phường Việt Hưng",
+      "Phường Cao Xanh", "Phường Hà Tu", "Phường Hà Lầm", "Phường Cẩm Phả", "Phường Cửa Ông",
+      "Phường Quang Hanh", "Phường Mông Dương", "Phường Uông Bí", "Phường Vàng Danh", "Phường Yên Tử",
+      "Phường Móng Cái 1", "Phường Móng Cái 2", "Phường Móng Cái 3", "Phường Đông Triều",
+      "Phường An Sinh", "Phường Bình Khê", "Phường Hoàng Quế", "Phường Mạo Khê", "Phường Quảng Yên",
+      "Phường Hà An", "Phường Phong Cốc", "Phường Liên Hòa", "Phường Minh Châu",
+      "Xã Vân Đồn", "Xã Cô Tô", "Xã Hải Hà", "Xã Quảng Hà", "Xã Đường Hoa", "Xã Đầm Hà",
+      "Xã Quảng Tân", "Xã Ba Chẽ", "Xã Kỳ Thượng", "Xã Bình Liêu", "Xã Hoành Mô", "Xã Lục Hồn",
+      "Xã Tiên Yên", "Xã Điền Xá", "Xã Đông Ngũ", "Xã Hải Lạng", "Xã Hải Sơn", "Xã Vĩnh Thực"
+    ]
+  },
+  caobang: {
+    name: "Cao Bằng", short: "Cao Bằng", coords: [22.6657, 106.2522],
+    wards: [
+      "Phường Thục Phán", "Phường Nùng Trí Cao", "Phường Tân Giang",
+      "Xã Trùng Khánh", "Xã Đàm Thủy", "Xã Đình Phong", "Xã Lý Quốc", "Xã Trà Lĩnh",
+      "Xã Nguyên Bình", "Xã Tĩnh Túc", "Xã Ca Thành", "Xã Phan Thanh", "Xã Bảo Lâm",
+      "Xã Lý Bôn", "Xã Nam Quang", "Xã Bảo Lạc", "Xã Cốc Pàng", "Xã Huy Giáp",
+      "Xã Quảng Uyên", "Xã Hạ Lang", "Xã Vinh Quý", "Xã Phục Hòa", "Xã Thông Nông",
+      "Xã Hà Quảng", "Xã Trường Hà", "Xã Lũng Nặm", "Xã Hòa An", "Xã Nguyễn Huệ",
+      "Xã Thạch An", "Xã Đông Khê", "Xã Đức Long"
+    ]
+  },
+  langson: {
+    name: "Lạng Sơn", short: "Lạng Sơn", coords: [21.8537, 106.7615],
+    wards: [
+      "Phường Đông Kinh", "Phường Kỳ Lừa", "Phường Tam Thanh", "Phường Lương Văn Tri",
+      "Xã Cao Lộc", "Xã Công Sơn", "Xã Ba Sơn", "Xã Đồng Đăng", "Xã Hữu Lũng",
+      "Xã Tuấn Sơn", "Xã Vân Nham", "Xã Cai Kinh", "Xã Yên Bình", "Xã Hữu Liên",
+      "Xã Văn Lãng", "Xã Hội Hoan", "Xã Thụy Hùng", "Xã Na Sầm", "Xã Lộc Bình",
+      "Xã Mẫu Sơn", "Xã Na Dương", "Xã Thống Nhất", "Xã Khuất Xá", "Xã Đình Lập",
+      "Xã Châu Sơn", "Xã Thái Bình", "Xã Chi Lăng", "Xã Nhân Lý", "Xã Bằng Mạc",
+      "Xã Văn Quan", "Xã Điềm He", "Xã Khánh Khê", "Xã Bình Gia", "Xã Tân Văn",
+      "Xã Hoa Thám", "Xã Bắc Sơn", "Xã Vũ Lễ", "Xã Tân Triềng", "Xã Hưng Vũ"
+    ]
+  },
+  laichau: {
+    name: "Lai Châu", short: "Lai Châu", coords: [22.3964, 103.4703],
+    wards: [
+      "Phường Tân Phong", "Phường Đoàn Kết",
+      "Xã Tam Đường", "Xã Khun Há", "Xã Bình Lư", "Xã Sin Suối Hồ", "Xã Tả Lèng",
+      "Xã Phong Thổ", "Xã Dào San", "Xã Sì Lở Lầu", "Xã Mường Tè", "Xã Mù Cả",
+      "Xã Tà Tổng", "Xã Thu Lũm", "Xã Pa Tần", "Xã Than Uyên", "Xã Mường Kim",
+      "Xã Khoen On", "Xã Tân Uyên", "Xã Nậm Sỏ", "Xã Pắc Ta", "Xã Mường Khoa",
+      "Xã Nậm Hàng", "Xã Lê Lợi", "Xã Bum Tở", "Xã Hua Bum", "Xã Nậm Cuổi",
+      "Xã Pu Sam Cáp", "Xã Bản Bo", "Xã Nậm Tăm"
+    ]
+  },
+  dienbien: {
+    name: "Điện Biên", short: "Điện Biên", coords: [21.3860, 103.0230],
+    wards: [
+      "Phường Điện Biên Phủ", "Phường Mường Thanh", "Phường Mường Lay",
+      "Xã Mường Phăng", "Xã Thanh Nưa", "Xã Thanh Yên", "Xã Sam Mứn", "Xã Núa Ngam",
+      "Xã Mường Nhà", "Xã Na Son", "Xã Xa Dung", "Xã Mường Luân", "Xã Tìa Dình",
+      "Xã Phình Giàng", "Xã Tuần Giáo", "Xã Quài Tở", "Xã Mường Ảng", "Xã Búng Lao",
+      "Xã Mường Lạn", "Xã Chiềng Sinh", "Xã Nậm Nèn", "Xã Sín Thầu", "Xã Mường Chà",
+      "Xã Na Sang", "Xã Nậm Vì", "Xã Si Pa Phìn", "Xã Chà Tở", "Xã Nậm Pồ",
+      "Xã Pa Thơm", "Xã Quảng Lâm", "Xã Tủa Chùa", "Xã Sín Chải", "Xã Tủa Thàng",
+      "Xã Sáng Nhè", "Xã Mường Tùng", "Xã Pu Nhi", "Xã Huổi Mí", "Xã Mường Nhé"
+    ]
+  },
+  sonla: {
+    name: "Sơn La", short: "Sơn La", coords: [21.3256, 103.9188],
+    wards: [
+      "Phường Tô Hiệu", "Phường Chiềng An", "Phường Chiềng Cơi", "Phường Chiềng Sinh",
+      "Phường Mộc Châu", "Phường Mộc Sơn", "Phường Thảo Nguyên", "Phường Vân Sơn",
+      "Xã Mai Sơn", "Xã Chiềng Mung", "Xã Cò Nòi", "Xã Phiêng Pằn", "Xã Thuận Châu",
+      "Xã Bình Thuận", "Xã Chiềng La", "Xã Muổi Nọi", "Xã Phù Yên", "Xã Bắc Yên",
+      "Xã Tà Xùa", "Xã Xím Vàng", "Xã Yên Châu", "Xã Chiềng Hặc", "Xã Lóng Phiêng",
+      "Xã Sông Mã", "Xã Chiềng Khoong", "Xã Huổi Một", "Xã Mường Lầm", "Xã Sốp Cộp",
+      "Xã Mường Lạn", "Xã Quỳnh Nhai", "Xã Mường Giôn", "Xã Mường Bang", "Xã Long Sap",
+      "Xã Tân Yên", "Xã Chiềng Sơn", "Xã Ngọc Chiến", "Xã Gia Phù"
+    ]
+  },
+  thanhhoa: {
+    name: "Thanh Hóa", short: "Thanh Hóa", coords: [19.8067, 105.7852],
+    wards: [
+      "Phường Hạc Thành", "Phường Hàm Rồng", "Phường Đông Sơn", "Phường Quảng Phú",
+      "Phường Nguyệt Viên", "Phường Sầm Sơn", "Phường Nam Sầm Sơn", "Phường Bỉm Sơn",
+      "Phường Quang Trung", "Phường Nghi Sơn", "Phường Hải Lĩnh", "Phường Tĩnh Gia",
+      "Phường Ngọc Sơn", "Phường Tân Dân", "Phường Đào Duy Từ", "Phường Trúc Lâm",
+      "Xã Hoằng Hóa", "Xã Hoằng Châu", "Xã Hoằng Lộc", "Xã Thọ Xuân", "Xã Sao Vàng",
+      "Xã Lam Sơn", "Xã Thọ Lập", "Xã Thiệu Hóa", "Xã Thiệu Quang", "Xã Thiệu Tiến",
+      "Xã Yên Định", "Xã Quý Lộc", "Xã Định Hòa", "Xã Vĩnh Lộc", "Xã Tây Đô",
+      "Xã Cẩm Thủy", "Xã Cẩm Tú", "Xã Thạch Thành", "Xã Ngọc Trạo", "Xã Hà Trung",
+      "Xã Hoạt Giang", "Xã Nga Sơn", "Xã Nga Thắng", "Xã Hậu Lộc", "Xã Triệu Sơn",
+      "Xã Thọ Ngọc", "Xã Nông Cống", "Xã Thắng Lợi", "Xã Như Xuân", "Xã Như Thanh",
+      "Xã Bá Thước", "Xã Điền Lư", "Xã Quan Hóa", "Xã Hồi Xuân", "Xã Quan Sơn",
+      "Xã Mường Lát", "Xã Nhi Sơn", "Xã Lang Chánh", "Xã Linh Sơn"
+    ]
+  },
+  nghean: {
+    name: "Nghệ An", short: "Nghệ An", coords: [18.6796, 105.6813],
+    wards: [
+      "Phường Trường Vinh", "Phường Thành Vinh", "Phường Vinh Hưng", "Phường Vinh Lộc",
+      "Phường Vinh Phú", "Phường Cửa Lò", "Phường Hoàng Mai", "Phường Quỳnh Mai",
+      "Phường Tân Mai", "Phường Thái Hòa", "Phường Tây Hiếu",
+      "Xã Diễn Châu", "Xã An Châu", "Xã Minh Châu", "Xã Nghi Lộc", "Xã Phúc Lộc",
+      "Xã Trung Lộc", "Xã Yên Thành", "Xã Vân Tụ", "Xã Quan Thành", "Xã Đô Lương",
+      "Xã Lương Sơn", "Xã Bạch Ngọc", "Xã Nam Đàn", "Xã Kim Liên", "Xã Vạn An",
+      "Xã Hưng Nguyên", "Xã Lam Thành", "Xã Thanh Chương", "Xã Cát Ngạn", "Xã Bích Hào",
+      "Xã Anh Sơn", "Xã Nhân Hòa", "Xã Con Cuông", "Xã Môn Sơn", "Xã Tương Dương",
+      "Xã Hữu Khuông", "Xã Kỳ Sơn", "Xã Mường Xén", "Xã Quế Phong", "Xã Thông Thụ",
+      "Xã Quỳ Châu", "Xã Châu Bình", "Xã Quỳ Hợp", "Xã Tam Hợp", "Xã Nghĩa Đàn",
+      "Xã Nghĩa Khánh", "Xã Quỳnh Lưu", "Xã Quỳnh Anh", "Xã Quỳnh Văn"
+    ]
+  },
+  hatinh: {
+    name: "Hà Tĩnh", short: "Hà Tĩnh", coords: [18.3559, 105.8877],
+    wards: [
+      "Phường Thành Sen", "Phường Trần Phú", "Phường Hà Huy Tập", "Phường Sông Trí",
+      "Phường Hải Ninh", "Phường Kỳ Anh", "Phường Vũng Áng", "Phường Nam Hồng Lĩnh",
+      "Phường Bắc Hồng Lĩnh",
+      "Xã Sơn Kim 1", "Xã Sơn Kim 2", "Xã Can Lộc", "Xã Trường Lưu", "Xã Đồng Lộc",
+      "Xã Nghi Xuân", "Xã Tiên Điền", "Xã Cổ Đạm", "Xã Hương Sơn", "Xã Kim Hoa",
+      "Xã Đức Thọ", "Xã Đức Minh", "Xã Đức Quang", "Xã Hương Khê", "Xã Phúc Trạch",
+      "Xã Hương Bình", "Xã Thạch Hà", "Xã Thạch Xuân", "Xã Lộc Hà", "Xã Mai Phụ",
+      "Xã Cẩm Xuyên", "Xã Thiên Cầm", "Xã Kỳ Hoa", "Xã Kỳ Văn", "Xã Kỳ Thượng"
+    ]
+  },
+  tuyenquang: {
+    name: "Tuyên Quang", short: "Tuyên Quang", coords: [21.8233, 105.2142],
+    wards: [
+      "Phường Minh Xuân", "Phường An Tường", "Phường Mỹ Lâm", "Phường Nông Tiến",
+      "Phường Hà Giang 1", "Phường Hà Giang 2",
+      "Xã Hàm Yên", "Xã Yên Phú", "Xã Thái Sơn", "Xã Sơn Dương", "Xã Tân Trào",
+      "Xã Hồng Thái", "Xã Chiêm Hóa", "Xã Yên Hoa", "Xã Lâm Bình", "Xã Thượng Lâm",
+      "Xã Na Hang", "Xã Đà Vị", "Xã Yên Sơn", "Xã Nhữ Khê", "Xã Đồng Văn",
+      "Xã Lũng Cú", "Xã Sà Phìn", "Xã Mèo Vạc", "Xã Sơn Vĩ", "Xã Khâu Vai",
+      "Xã Yên Minh", "Xã Thắng Mo", "Xã Quản Bạ", "Xã Lùng Tám", "Xã Vị Xuyên",
+      "Xã Thanh Thủy", "Xã Bắc Quang", "Xã Việt Quang", "Xã Quang Bình",
+      "Xã Yên Thành", "Xã Hoàng Su Phì", "Xã Bản Máy", "Xã Xín Mần", "Xã Pà Vầy Sủ"
+    ]
+  },
+  laocai: {
+    name: "Lào Cai", short: "Lào Cai", coords: [22.4856, 103.9707],
+    wards: [
+      "Phường Lào Cai", "Phường Cam Đường", "Phường Sa Pa", "Phường Yên Bái",
+      "Phường Nam Cường", "Phường Âu Lâu", "Phường Văn Phú", "Phường Trung Tâm",
+      "Phường Cầu Thia",
+      "Xã Nghĩa Lộ", "Xã Văn Yên", "Xã Mậu A", "Xã Đông Cuông", "Xã Mù Cang Chải",
+      "Xã Púng Luông", "Xã Trạm Tấu", "Xã Phình Hồ", "Xã Lục Yên", "Xã Tân Lĩnh",
+      "Xã Văn Chấn", "Xã Liên Sơn", "Xã Trấn Yên", "Xã Quy Mông", "Xã Yên Bình",
+      "Xã Thác Bà", "Xã Bát Xát", "Xã Trịnh Tường", "Xã Y Tý", "Xã Bảo Thắng",
+      "Xã Tằng Loỏng", "Xã Bảo Yên", "Xã Nghĩa Đô", "Xã Phố Ràng", "Xã Si Ma Cai",
+      "Xã Sín Chéng", "Xã Mường Khương", "Xã Pha Long", "Xã Tả Van", "Xã Bản Hồ"
+    ]
+  },
+  thainguyen: {
+    name: "Thái Nguyên", short: "Thái Nguyên", coords: [21.5928, 105.8442],
+    wards: [
+      "Phường Phan Đình Phùng", "Phường Tích Lương", "Phường Quan Triều", "Phường Quyết Thắng",
+      "Phường Sông Công", "Phường Bá Xuyên", "Phường Bách Quang", "Phường Phổ Yên",
+      "Phường Vạn Xuân", "Phường Trung Thành", "Phường Phúc Thuận", "Phường Bắc Kạn",
+      "Phường Đức Xuân", "Phường Xuất Hóa",
+      "Xã Sảng Mộc", "Xã Thượng Quan", "Xã Đại Từ", "Xã Hùng Sơn", "Xã Quân Chu",
+      "Xã Phú Lương", "Xã Yên Trạch", "Xã Đồng Hỷ", "Xã Trại Cau", "Xã Võ Nhai",
+      "Xã Định Hóa", "Xã Chợ Mới", "Xã Phú Bình", "Xã Điềm Thụy", "Xã Chợ Đồn",
+      "Xã Bằng Lãng", "Xã Ba Bể", "Xã Ngân Sơn", "Xã Na Rì", "Xã Pác Nặm"
+    ]
+  },
+  phutho: {
+    name: "Phú Thọ", short: "Phú Thọ", coords: [21.3227, 105.4019],
+    wards: [
+      "Phường Việt Trì", "Phường Nông Trang", "Phường Thanh Miếu", "Phường Vân Phú",
+      "Phường Phú Thọ", "Phường Phong Châu", "Phường Âu Cơ", "Phường Vĩnh Yên",
+      "Phường Vĩnh Phúc", "Phường Phúc Yên", "Phường Xuân Hòa", "Phường Hòa Bình",
+      "Phường Kỳ Sơn", "Phường Tân Hòa", "Phường Thống Nhất", "Phường Hòa Sơn",
+      "Xã Thanh Thủy", "Xã Thanh Sơn", "Xã Tân Sơn", "Xã Yên Lập", "Xã Cẩm Khê",
+      "Xã Hạ Hòa", "Xã Đoan Hùng", "Xã Tam Nông", "Xã Lâm Thao", "Xã Phù Ninh",
+      "Xã Bình Xuyên", "Xã Yên Lạc", "Xã Vĩnh Tường", "Xã Lập Thạch", "Xã Sông Lô",
+      "Xã Tam Đảo", "Xã Lương Sơn", "Xã Cao Phong", "Xã Đà Bắc", "Xã Kim Bôi",
+      "Xã Lạc Sơn", "Xã Lạc Thủy", "Xã Mai Châu", "Xã Tân Lạc", "Xã Yên Thủy"
+    ]
+  },
+  bacninh: {
+    name: "Bắc Ninh", short: "Bắc Ninh", coords: [21.1861, 106.0763],
+    wards: [
+      "Phường Kinh Bắc", "Phường Vũ Ninh", "Phường Võ Cường", "Phường Hạp Lĩnh",
+      "Phường Từ Sơn", "Phường Tam Sơn", "Phường Đồng Nguyên", "Phường Phù Khê",
+      "Phường Bắc Giang", "Phường Đa Mai", "Phường Tân An", "Phường Tiền Phong",
+      "Phường Tân Tiến", "Phường Yên Dũng", "Phường Nếnh", "Phường Việt Yên",
+      "Phường Tự Lạn", "Phường Chũ", "Phường Phượng Sơn", "Phường Quế Võ",
+      "Phường Phương Liễu", "Phường Thuận Thành", "Phường Trí Quả", "Phường Song Liễu",
+      "Xã Tuấn Đạo", "Xã Yên Phong", "Xã Văn Môn", "Xã Tam Đa", "Xã Tiên Du",
+      "Xã Liên Bão", "Xã Gia Bình", "Xã Lương Tài", "Xã Lạng Giang", "Xã Kép",
+      "Xã Tân Yên", "Xã Nhã Nam", "Xã Hiệp Hòa", "Xã Hợp Thịnh", "Xã Lục Nam",
+      "Xã Lục Ngạn", "Xã Sơn Động", "Xã Tây Yên Tử"
+    ]
+  },
+  hungyen: {
+    name: "Hưng Yên", short: "Hưng Yên", coords: [20.6464, 106.0511],
+    wards: [
+      "Phường Phố Hiến", "Phường Hồng Châu", "Phường Sơn Nam", "Phường Mỹ Hào",
+      "Phường Đường Hào", "Phường Thượng Hồng", "Phường Thái Bình", "Phường Trần Lãm",
+      "Phường Trần Hưng Đạo", "Phường Trà Lý", "Phường Vũ Phúc",
+      "Xã Văn Giang", "Xã Phụng Công", "Xã Mễ Sở", "Xã Khoái Châu", "Xã Triệu Việt Vương",
+      "Xã Châu Ninh", "Xã Chí Minh", "Xã Ân Thi", "Xã Xuân Trúc", "Xã Phạm Ngũ Lão",
+      "Xã Kim Động", "Xã Tiên Hoa", "Xã Tiên Lữ", "Xã Quang Hưng", "Xã Phù Cừ",
+      "Xã Tiên Tiến", "Xã Tiền Hải", "Xã Nam Tiền Hải", "Xã Hưng Phú", "Xã Đông Tiền Hải",
+      "Xã Quỳnh Phụ", "Xã Phụ Dực", "Xã Đồng Bằng", "Xã A Sào", "Xã Minh Thọ",
+      "Xã Hưng Hà", "Xã Tiên La", "Xã Lê Quý Đôn", "Xã Hồng Minh", "Xã Thần Khê",
+      "Xã Đông Hưng", "Xã Bắc Đông Hưng", "Xã Nam Đông Hưng", "Xã Đông Tiên Hưng",
+      "Xã Thái Thụy", "Xã Đông Thụy Anh", "Xã Nam Thụy Anh", "Xã Bắc Thụy Anh",
+      "Xã Kiến Xương", "Xã Bình Định", "Xã Lê Lợi", "Xã Quang Lịch", "Xã Vũ Thư",
+      "Xã Thư Trì", "Xã Tân Thuận", "Xã Vũ Tiên"
+    ]
+  },
+  haiphong: {
+    name: "TP. Hải Phòng", short: "Hải Phòng", coords: [20.8449, 106.6881],
+    wards: [
+      "Phường Hồng Bàng", "Phường Hồng An", "Phường Ngô Quyền", "Phường Gia Viên",
+      "Phường Lê Chân", "Phường An Biên", "Phường Hải An", "Phường Đông Hải",
+      "Phường Kiến An", "Phường Phù Liễn", "Phường Đồ Sơn", "Phường Nam Đồ Sơn",
+      "Phường Dương Kinh", "Phường Hưng Đạo", "Phường Thủy Nguyên", "Phường Thiên Hương",
+      "Phường Hoa Động", "Phường Hòa Bình", "Phường Nam Triệu", "Phường Bạch Đằng",
+      "Phường Lưu Kiếm", "Phường Lê Ích Mộc", "Phường An Dương", "Phường An Hải",
+      "Phường An Phong", "Phường Hải Dương", "Phường Lê Thanh Nghị", "Phường Thành Đông",
+      "Phường Việt Hòa", "Phường Nam Đồng", "Phường Tân Hưng", "Phường Thạch Khôi",
+      "Phường Ái Quốc", "Phường Tứ Minh", "Phường Chí Linh", "Phường Chu Văn An",
+      "Phường Nguyễn Trãi", "Phường Trần Hưng Đạo", "Phường Trần Nhân Tông",
+      "Phường Kinh Môn", "Phường Nhị Chiểu", "Phường Phạm Sư Mạnh", "Phường An Phụ",
+      "Phường Bắc An Phụ",
+      "Đặc khu Cát Hải", "Đặc khu Bạch Long Vĩ",
+      "Xã Kiến Thụy", "Xã Kiến Minh", "Xã Kiến Hải", "Xã Nghi Dương", "Xã Ngũ Phúc",
+      "Xã An Lão", "Xã An Trường", "Xã An Quang", "Xã An Hưng", "Xã An Khánh",
+      "Xã Tiên Lãng", "Xã Tân Minh", "Xã Tiên Minh", "Xã Quyết Thắng", "Xã Hùng Thắng",
+      "Xã Vĩnh Bảo", "Xã Nguyễn Bỉnh Khiêm", "Xã Vĩnh Am", "Xã Vĩnh Hải", "Xã Vĩnh Hòa",
+      "Xã Vĩnh Thịnh", "Xã Nam Sách", "Xã Thái Tân", "Xã Hợp Tiến", "Xã Trần Phú",
+      "Xã An Phú", "Xã Thanh Hà", "Xã Hà Tây", "Xã Hà Bắc", "Xã Hà Nam", "Xã Hà Đông",
+      "Xã Kim Thành", "Xã Phú Thái", "Xã Lai Khê", "Xã An Thành", "Xã Cẩm Giàng",
+      "Xã Cẩm Giang", "Xã Tuệ Tĩnh", "Xã Mao Điền", "Xã Gia Lộc", "Xã Gia Phúc",
+      "Xã Trường Tân", "Xã Kẻ Sặt", "Xã Nhất雅 (Nhất)", "Xã Bình Giang", "Xã Đường An",
+      "Xã Thượng Hồng", "Xã Ninh Giang", "Xã Vĩnh Lại", "Xã Tân An", "Xã Hồng Châu",
+      "Xã Khúc Thừa Dụ", "Xã Tứ Kỳ", "Xã Đại Sơn", "Xã Chí Minh", "Xã Lạc Phượng",
+      "Xã Nguyên Giáp", "Xã Thanh Miện", "Xã Bắc Thanh Miện", "Xã Nam Thanh Miện",
+      "Xã Hải Hưng", "Xã Hợp Tiến"
+    ]
+  },
+  ninhbinh: {
+    name: "Ninh Bình", short: "Ninh Bình", coords: [20.2506, 105.9745],
+    wards: [
+      "Phường Hoa Lư", "Phường Tây Hoa Lư", "Phường Nam Hoa Lư", "Phường Đông Hoa Lư",
+      "Phường Tam Điệp", "Phường Yên Sơn", "Phường Trung Sơn", "Phường Yên Thắng",
+      "Phường Phủ Lý", "Phường Hà Nam", "Phường Châu Sơn", "Phường Liêm Tuyền",
+      "Phường Kim Bảng", "Phường Lý Thường Kiệt", "Phường Lê Hồ", "Phường Nguyễn Úy",
+      "Phường Duy Tiên", "Phường Đồng Văn", "Phường Duy Hà", "Phường Tiên Sơn",
+      "Phường Nam Định", "Phường Thành Nam", "Phường Thiên Trường", "Phường Đông A",
+      "Phường Vị Khê", "Phường Hồng Quang", "Phường Mỹ Lộc", "Phường Trường Thi",
+      "Xã Gia Viễn", "Xã Gia Hưng", "Xã Gia Phong", "Xã Gia Vân", "Xã Gia Trấn",
+      "Xã Đại Hoàng", "Xã Nho Quan", "Xã Gia Lâm", "Xã Gia Tường", "Xã Phú Sơn",
+      "Xã Cúc Phương", "Xã Phú Long", "Xã Thanh Sơn", "Xã Yên Mô", "Xã Yên Mạc",
+      "Xã Đồng Thái", "Xã Khánh Nhạc", "Xã Khánh Hội", "Xã Khánh Thiện", "Xã Khánh Trung",
+      "Xã Kim Sơn", "Xã Phát Diệm", "Xã Chất Bình", "Xã Kim Đông", "Xã Quang Thiện",
+      "Xã Bình Minh", "Xã Liêm Hà", "Xã Tân Thanh", "Xã Thanh Bình", "Xã Bình Lục",
+      "Xã Bình Mỹ", "Xã Bình Giang", "Xã Bình An", "Xã Lý Nhân", "Xã Bắc Lý",
+      "Xã Nam Lý", "Xã Nhân Hà", "Xã Vĩnh Trụ", "Xã Trần Thương", "Xã Mỹ Thuận",
+      "Xã Hiển Khánh", "Xã Liên Minh", "Xã Vụ Bản", "Xã Minh Thái", "Xã Cổ Lễ",
+      "Xã Ninh Giang", "Xã Cát Thành", "Xã Trực Ninh", "Xã Ninh Cường", "Xã Quang Hưng",
+      "Xã Minh Đức", "Xã Xuân Trường", "Xã Xuân Hưng", "Xã Xuân Giang", "Xã Xuân Hồng",
+      "Xã Hải Hậu", "Xã Thịnh Long", "Xã Hải Thịnh", "Xã Hải Anh", "Xã Hải Tiến",
+      "Xã Hải Quang", "Xã Hải Xuân", "Xã Giao Thủy", "Xã Giao Minh", "Xã Giao Hòa",
+      "Xã Giao Phúc", "Xã Giao Hưng", "Xã Giao Ninh", "Xã Đồng Thịnh", "Xã Nghĩa Hưng",
+      "Xã Rạng Đông", "Xã Rang Đông", "Xã Nghĩa Lâm", "Xã Nghĩa Sơn", "Xã Hồng Phong",
+      "Xã Quỹ Nhất"
+    ]
+  },
+  quangtri: {
+    name: "Quảng Trị", short: "Quảng Trị", coords: [16.7504, 107.1854],
+    wards: [
+      "Phường Đồng Hới", "Phường Đồng Thuận", "Phường Bắc Gianh", "Phường Đông Hà",
+      "Phường Nam Đông Hà", "Phường Quảng Trị",
+      "Đặc khu Cồn Cỏ",
+      "Xã Vĩnh Linh", "Xã Cửa Việt", "Xã Bến Quan", "Xã Cửa Tùng", "Xã Lệ Thủy",
+      "Xã Lệ Ninh", "Xã Sen Ngư", "Xã Tân Mỹ", "Xã Trường Phú", "Xã Ba Đồn",
+      "Xã Quảng Trạch", "Xã Hòa Trạch", "Xã Phú Trạch", "Xã Trung Thuần", "Xã Tân Gianh",
+      "Xã Minh Hóa", "Xã Dân Hóa", "Xã Kim Điền", "Xã Kim Phú", "Xã Tuyên Hóa",
+      "Xã Đồng Lê", "Xã Tuyên Lâm", "Xã Tuyên Sơn", "Xã Bố Trạch", "Xã Phong Nha",
+      "Xã Bắc Trạch", "Xã Đông Trạch", "Xã Hoàn Lão", "Xã Nam Trạch", "Xã Thượng Trạch",
+      "Xã Gio Linh", "Xã Cam Lộ", "Xã Hiếu Giang", "Xã Triệu Phong", "Xã Triệu Bình",
+      "Xã Ái Tử", "Xã Hải Lăng", "Xã Diên Sanh", "Xã Mỹ Thủy", "Xã Nam Hải Lăng",
+      "Xã Hướng Phùng", "Xã Khe Sanh", "Xã Lao Bảo", "Xã Tân Lập", "Xã Hướng Hiệp",
+      "Xã Đakrông", "Xã Ba Lòng", "Xã Tà Rụt"
+    ]
+  },
+  danang: {
+    name: "TP. Đà Nẵng", short: "Đà Nẵng", coords: [16.0544, 108.2022],
+    wards: [
+      "Phường Hải Châu", "Phường Hòa Cường", "Phường Thanh Khê", "Phường An Khê",
+      "Phường Sơn Trà", "Phường An Hải", "Phường Ngũ Hành Sơn", "Phường Liên Chiểu",
+      "Phường Hòa Khánh", "Phường Hải Vân", "Phường Cẩm Lệ", "Phường Hòa Xuân",
+      "Phường Tam Kỳ", "Phường Quảng Phú", "Phường Hương Trà", "Phường Bàn Thạch",
+      "Phường Điện Bàn", "Phường Điện Bàn Đông", "Phường Điện Bàn Bắc", "Phường An Thắng",
+      "Phường Hội An", "Phường Hội An Đông", "Phường Hội An Tây",
+      "Đặc khu Hoàng Sa",
+      "Xã Hòa Vang", "Xã Hòa Tiến", "Xã Bà Nà", "Xã Núi Thành", "Xã Tam Mỹ",
+      "Xã Tam Anh", "Xã Đức Phú", "Xã Tam Xuân", "Xã Tam Hải", "Xã Tân Hiệp",
+      "Xã Đại Lộc", "Xã Hà Nha", "Xã Thượng Đức", "Xã Vu Gia", "Xã Phú Thuận",
+      "Xã Thu Bồn", "Xã Duy Xuyên", "Xã Duy Nghĩa", "Xã Nam Phước", "Xã Gò Nổi",
+      "Xã Điện Bàn Tây", "Xã Thăng Bình", "Xã Thăng An", "Xã Thăng Trường", "Xã Thăng Điền",
+      "Xã Thăng Phú", "Xã Đồng Dương", "Xã Quế Sơn", "Xã Quế Sơn Trung", "Xã Xuân Phú",
+      "Xã Nông Sơn", "Xã Quế Phước", "Xã Tây Hồ", "Xã Chiên Đàn", "Xã Phú Ninh",
+      "Xã Tiên Phước", "Xã Lãnh Ngọc", "Xã Thạnh Bình", "Xã Sơn Cẩm Hà", "Xã Hiệp Đức",
+      "Xã Việt An", "Xã Phước Trà", "Xã Khâm Đức", "Xã Phước Năng", "Xã Phước Chánh",
+      "Xã Phước Thành", "Xã Phước Hiệp", "Xã Trà My", "Xã Nam Trà My", "Xã Trà Liên",
+      "Xã Trà Giáp", "Xã Trà Tân", "Xã Trà Đốc", "Xã Trà Lập", "Xã Trà Vân",
+      "Xã Trà Linh", "Xã Trà Leng", "Xã Thạnh Mỹ", "Xã Bến Giằng", "Xã Nam Giang",
+      "Xã Đắc Pring", "Xã La Dêê", "Xã La Êê"
+    ]
+  },
+  quangngai: {
+    name: "Quảng Ngãi", short: "Quảng Ngãi", coords: [15.1214, 108.8044],
+    wards: [
+      "Phường Cẩm Thành", "Phường Nghĩa Lộ", "Phường Trương Quang Trọng", "Phường Đức Phổ",
+      "Phường Trà Câu", "Phường Sa Huỳnh", "Phường Kon Tum", "Phường Đắk Cấm",
+      "Phường Đắk Blà",
+      "Đặc khu Lý Sơn",
+      "Xã Bình Sơn", "Xã Vạn Tường", "Xã Đông Sơn", "Xã Tịnh Phong", "Xã Thọ Phong",
+      "Xã Sơn Tịnh", "Xã Tư Nghĩa", "Xã Nghĩa Giang", "Xã La Hà", "Xã Mộ Đức",
+      "Xã Lân Phong", "Xã Long Phụng", "Xã Ba Tơ", "Xã Ba Tô", "Xã Ba Vinh",
+      "Xã Ba Động", "Xã Ba Vì", "Xã Minh Long", "Xã Sơn Hà", "Xã Sơn Hạ",
+      "Xã Sơn Linh", "Xã Sơn Thủy", "Xã Sơn Tây", "Xã Sơn Tây Thượng", "Xã Sơn Tây Hạ",
+      "Xã Trà Bồng", "Xã Đông Trà Bồng", "Xã Tây Trà", "Xã Tây Trà Bồng", "Xã Thanh Bồng",
+      "Xã Đăk Long", "Xã Ba Xa", "Xã Rờ Kơi", "Xã Mô Rai", "Xã Ia Đal",
+      "Xã Đắk Hà", "Xã Đắk Mar", "Xã Đắk Pxi", "Xã Ngọk Bay", "Xã Ngọc Hồi",
+      "Xã Bờ Y", "Xã Sa Loong", "Xã Đắk Tô", "Xã Tu Mơ Rông", "Xã Đắk Sao",
+      "Xã Măng Ri", "Xã Kon Plông", "Xã Măng Đen", "Xã Đắk Rve", "Xã Sa Thầy",
+      "Xã Ia Tơi", "Xã Ya Ly", "Xã Đắk Rơ Wa", "Xã Ngọk Réo", "Xã Đắk Kôi"
+    ]
+  },
+  gialai: {
+    name: "Gia Lai", short: "Gia Lai", coords: [13.9833, 108.0000],
+    wards: [
+      "Phường Pleiku", "Phường Hội Phú", "Phường Diên Hồng", "Phường Thống Nhất",
+      "Phường An Phú", "Phường Quy Nhơn", "Phường Quy Nhơn Đông", "Phường Quy Nhơn Tây",
+      "Phường Quy Nhơn Nam", "Phường Quy Nhơn Bắc", "Phường An Nhơn", "Phường An Nhơn Đông",
+      "Phường An Nhơn Nam", "Phường An Nhơn Bắc", "Phường Bình Định", "Phường Hoài Nhơn",
+      "Phường Hoài Nhơn Đông", "Phường Hoài Nhơn Tây", "Phường Hoài Nhơn Nam", "Phường Hoài Nhơn Bắc",
+      "Phường Tam Quan", "Phường Bồng Sơn", "Phường An Khê", "Phường An Bình", "Phường Ayun Pa",
+      "Xã Ia O", "Xã Nhơn Châu", "Xã Ia Púch", "Xã Ia Mơ", "Xã Ia Pnôn",
+      "Xã Ia Nan", "Xã Ia Dom", "Xã Ia Chia", "Xã Krong", "Xã Tuy Phước",
+      "Xã Tuy Phước Đông", "Xã Tuy Phước Tây", "Xã Tuy Phước Bắc", "Xã Phù Cát",
+      "Xã Cát Tiến", "Xã Đề Gi", "Xã Xuân An", "Xã Phù Mỹ", "Xã Phù Mỹ Đông",
+      "Xã Phù Mỹ Tây", "Xã Phù Mỹ Bắc", "Xã Bình Dương", "Xã Bình An",
+      "Xã Tây Sơn", "Xã Bình Phú", "Xã Vĩnh Thạnh", "Xã Vĩnh Sơn", "Xã Vân Canh",
+      "Xã Canh Liên", "Xã An Lão", "Xã An Toàn", "Xã Hoài Ân", "Xã Ân Hảo",
+      "Xã Vạn Đức", "Xã Chư Păh", "Xã Ia Ly", "Xã Ia Grai", "Xã Ia Hrung",
+      "Xã Chư Prông", "Xã Ia Pia", "Xã Đức Cơ", "Xã Ia Kriêng", "Xã Chư Sê",
+      "Xã Ia Ko", "Xã Chư Pưh", "Xã Ia Le", "Xã Krông Pa", "Xã Phú Thiện",
+      "Xã Ia Pa", "Xã Kông Chro", "Xã Ya Ma", "Xã Đak Đoa", "Xã Kon Gang",
+      "Xã Đak Pơ", "Xã Ya Hội", "Xã Kbang", "Xã Kông Bơ La", "Xã Đak Rong",
+      "Xã Mang Yang", "Xã Kon Chiêng", "Xã Lơ Pang"
+    ]
+  },
+  khanhhoa: {
+    name: "Khánh Hòa", short: "Khánh Hòa", coords: [12.2388, 109.1967],
+    wards: [
+      "Phường Nha Trang", "Phường Tây Nha Trang", "Phường Bắc Nha Trang", "Phường Nam Nha Trang",
+      "Phường Cam Ranh", "Phường Cam Linh", "Phường Ba Ngòi", "Phường Bắc Cam Ranh",
+      "Phường Ninh Hòa", "Phường Hòa Thắng", "Phường Đông Ninh Hòa", "Phường Ninh Ích",
+      "Phường Phan Rang", "Phường Bảo An", "Phường Đô Vinh", "Phường Đông Hải",
+      "Phường Ninh Chử",
+      "Đặc khu Trường Sa",
+      "Xã Diên Khánh", "Xã Diên Lâm", "Xã Diên Điền", "Xã Diên Lạc", "Xã Suối Hiệp",
+      "Xã Cam Lâm", "Xã Cam Hiệp", "Xã Suối Dầu", "Xã Vạn Ninh", "Xã Vạn Thắng",
+      "Xã Đại Lãnh", "Xã Tu Bông", "Xã Khánh Vĩnh", "Xã Khánh Sơn", "Xã Đông Khánh Sơn",
+      "Xã Tây Khánh Sơn", "Xã Ninh Hải", "Xã Vĩnh Hải", "Xã Xuân Hải", "Xã Thuận Bắc",
+      "Xã Công Hải", "Xã Thuận Nam", "Xã Cà Ná", "Xã Phước Hà", "Xã Ninh Phước",
+      "Xã Phước Hậu", "Xã Phước Hữu", "Xã Ninh Sơn", "Xã Lâm Sơn", "Xã Anh Dũng",
+      "Xã Bác Ái", "Xã Bác Ái Đông", "Xã Bác Ái Tây"
+    ]
+  },
+  lamdong: {
+    name: "Lâm Đồng", short: "Lâm Đồng", coords: [11.9404, 108.4583],
+    wards: [
+      "Phường Xuân Hương - Đà Lạt", "Phường Cam Ly - Đà Lạt", "Phường Lâm Viên - Đà Lạt",
+      "Phường Xuân Trường - Đà Lạt", "Phường Langbiang - Đà Lạt", "Phường Bảo Lộc",
+      "Phường 1 Bảo Lộc", "Phường 2 Bảo Lộc", "Phường 3 Bảo Lộc", "Phường B'Lao",
+      "Phường Bắc Gia Nghĩa", "Phường Nam Gia Nghĩa", "Phường Đông Gia Nghĩa",
+      "Phường Phan Thiết", "Phường Bình Thuận", "Phường Hàm Thắng", "Phường Phú Thủy",
+      "Phường Mũi Né", "Phường La Gi", "Phường Phước Hội",
+      "Đặc khu Phú Quý",
+      "Xã Quảng Hòa", "Xã Quảng Sơn", "Xã Quảng Trực", "Xã Ninh Gia",
+      "Xã Đức Trọng", "Xã Hiệp Thạnh", "Xã Liên Đương", "Xã Tà Năng", "Xã Di Linh",
+      "Xã Hòa Ninh", "Xã Hòa Bắc", "Xã Đinh Trang Thượng", "Xã Lạc Dương", "Xã Đạ Tẻh",
+      "Xã Đạ Tẻh 2", "Xã Đạ Tẻh 3", "Xã Cát Tiên", "Xã Cát Tiên 2", "Xã Cát Tiên 3",
+      "Xã Đạ Huoai", "Xã Đạ Huoai 2", "Xã Đạ Huoai 3", "Xã Bảo Lâm", "Xã Bảo Lâm 1",
+      "Xã Bảo Lâm 2", "Xã Bảo Lâm 3", "Xã Bảo Lâm 4", "Xã Bảo Lâm 5", "Xã Đam Rông",
+      "Xã Đam Rông 1", "Xã Đam Rông 2", "Xã Đam Rông 3", "Xã Đam Rông 4", "Xã Đơn Dương",
+      "Xã Thạnh Mỹ", "Xã D'Ran", "Xã Ka Đô", "Xã Quảng Lập", "Xã Tuy Đức",
+      "Xã Đắk Mil", "Xã Đức Lập", "Xã Thuận An", "Xã Đắk Song", "Xã Trường Xuân",
+      "Xã Nam Đà", "Xã Krông Nô", "Xã Đắk Sắk", "Xã Nam Nung", "Xã Cư Jút",
+      "Xã Đắk R'Lấp", "Xã Kiến Đức", "Xã Nhân Cơ", "Xã Quảng Tín", "Xã Hàm Thuận",
+      "Xã Hàm Thuận Bắc", "Xã Hàm Thuận Nam", "Xã Hàm Liêm", "Xã Hàm Kiệm",
+      "Xã Ma Lâm", "Xã Hàm Thạnh", "Xã Hàm Tân", "Xã Tân Hải", "Xã Tân Minh",
+      "Xã Tánh Linh", "Xã Bắc Ruộng", "Xã Nghị Đức", "Xã Suối Kiết", "Xã Đức Linh",
+      "Xã Hoài Đức", "Xã Nam Thành", "Xã Trà Tân", "Xã Tuy Phong", "Xã Liên Hương",
+      "Xã Phan Rí Cửa", "Xã Vĩnh Hảo", "Xã Phú Lạc", "Xã Bắc Bình", "Xã Chợ Lầu",
+      "Xã Hải Ninh", "Xã Lương Sơn", "Xã Phan Sơn", "Xã Hồng Thái", "Xã Hòa Thắng"
+    ]
+  },
+  daklak: {
+    name: "Đắk Lắk", short: "Đắk Lắk", coords: [12.6667, 108.0500],
+    wards: [
+      "Phường Buôn Ma Thuột", "Phường Thành Nhất", "Phường Tân An", "Phường Tân Lập",
+      "Phường Ea Kao", "Phường Khánh Xuân", "Phường Buôn Hồ", "Phường An Lạc",
+      "Phường Cư Bao", "Phường Tuy Hòa", "Phường Phú Yên", "Phường Bình Kiến",
+      "Phường Xuân Đài", "Phường Sông Cầu",
+      "Xã Ea H'Leo", "Xã Ea Trang", "Xã Ia Lốp", "Xã Ia Rvê", "Xã Krông Nô",
+      "Xã Vụ Bổn", "Xã Ea Kar", "Xã Ea Knốp", "Xã Ea Ô", "Xã Ea Păl",
+      "Xã Krông Pắc", "Xã Phước An", "Xã Ea Kly", "Xã Tân Tiến", "Xã Krông Búk",
+      "Xã Pơng Drang", "Xã Cư Pơng", "Xã Krông Năng", "Xã Dliê Ya", "Xã Tam Giang",
+      "Xã Ea Drăng", "Xã Ea Wy", "Xã Ea Hiao", "Xã Ea Khăl", "Xã Ea Súp",
+      "Xã Ea Rốk", "Xã Buôn Đôn", "Xã Krông Ana", "Xã Dur Kmăl", "Xã Băng Adrênh",
+      "Xã Lắk", "Xã Liên Sơn Lắk", "Xã Đắk Liêng", "Xã Nam Ka", "Xã M'Drắk",
+      "Xã Mdrắk", "Xã Cư M'gar", "Xã Quảng Phú", "Xã Cuôr Đăng", "Xã Ea Tul",
+      "Xã Ea Kiết", "Xã Krông Bông", "Xã Krông Bông (mới)", "Xã Hòa Sơn", "Xã Dang Kang",
+      "Xã Cư Pui", "Xã Yang Mao", "Xã Phú Xuân", "Xã Xuân Lộc", "Xã Xuân Thọ",
+      "Xã Đồng Xuân", "Xã La Lan", "Xã Phú Mỡ", "Xã Tuy An", "Xã Tuy An Bắc",
+      "Xã Tuy An Đông", "Xã Tuy An Nam", "Xã Ô Loan", "Xã Tây Hòa", "Xã Phú Hòa",
+      "Xã Hòa Thịnh", "Xã Sơn Hòa", "Xã Vân Hòa", "Xã Suối Trai", "Xã Sông Hinh",
+      "Xã Đức Bình", "Xã Ea Bá", "Xã Đông Hòa", "Xã Hòa Hiệp", "Xã Hòa Xuân"
+    ]
+  },
+  tphcm: {
+    name: "TP. Hồ Chí Minh", short: "TP.HCM", coords: [10.8231, 106.6297],
+    wards: [
+      "Phường Sài Gòn", "Phường Bến Thành", "Phường Tân Định", "Phường Cầu Ông Lãnh",
+      "Phường Bàn Cờ", "Phường Xuân Hòa", "Phường Nhiêu Lộc", "Phường Xóm Chiếu",
+      "Phường Khánh Hội", "Phường Vĩnh Hội", "Phường Chợ Quán", "Phường An Đông",
+      "Phường Chợ Lớn", "Phường Bình Tây", "Phường Bình Tiên", "Phường Bình Phú",
+      "Phường Phú Lâm", "Phường Minh Phụng", "Phường Bình Thới", "Phường Hòa Bình",
+      "Phường Phú Thọ", "Phường Diên Hồng", "Phường Vườn Lài", "Phường Hòa Hưng",
+      "Phường Tân Sơn Hòa", "Phường Tân Sơn Nhất", "Phường Tân Hòa", "Phường Bảy Hiền",
+      "Phường Tân Bình", "Phường Tân Sơn", "Phường Tây Thạnh", "Phường Tân Sơn Nhì",
+      "Phường Phú Thọ Hòa", "Phường Phú Thạnh", "Phường Tân Phú", "Phường Hiệp Bình",
+      "Phường Thủ Đức", "Phường Tam Bình", "Phường Linh Xuân", "Phường Tăng Nhơn Phú",
+      "Phường Long Bình", "Phường Long Phước", "Phường Long Trường", "Phường Cát Lái",
+      "Phường Bình Trưng", "Phường An Khánh", "Phường Đông Hưng Thuận", "Phường Trung Mỹ Tây",
+      "Phường Tân Thới Hiệp", "Phường Thới An", "Phường An Phú Đông", "Phường An Lạc",
+      "Phường Bình Tân", "Phường Bình Hưng Hòa", "Phường Bình Trị Đông", "Phường Tân Tạo",
+      "Phường Hạnh Thông", "Phường An Nhơn", "Phường Gò Vấp", "Phường An Hội Đông",
+      "Phường Thông Tây Hội", "Phường An Hội Tây", "Phường Đức Nhuận", "Phường Cầu Kiệu",
+      "Phường Phú Nhuận", "Phường Gia Định", "Phường Bình Thạnh", "Phường Bình Lợi Trung",
+      "Phường Thạnh Mỹ Tây", "Phường Bình Dương", "Phường Chánh Hiệp", "Phường Phú Lợi",
+      "Phường Phú An", "Phường Thủ Dầu Một", "Phường Hòa Lợi", "Phường Phú Mỹ",
+      "Phường Tây Nam", "Phường Thới Hòa", "Phường Bến Cát", "Phường Chánh Phú Hòa",
+      "Phường Bình Cơ", "Phường Tân Uyên", "Phường Vĩnh Tân", "Phường Tân Hiệp",
+      "Phường Khánh Bình", "Phường Dĩ An", "Phường Tân Đông Hiệp", "Phường Đông Hòa",
+      "Phường Thuận An", "Phường Thuận Giao", "Phường Bình Hòa", "Phường Lái Thiêu",
+      "Phường An Phú", "Phường Vũng Tàu", "Phường Tam Thắng", "Phường Rạch Dừa",
+      "Phường Phước Thắng", "Phường Bà Rịa", "Phường Long Hương", "Phường Tam Long",
+      "Phường Phú Mỹ", "Phường Tân Hải", "Phường Tân Phước", "Phường Tân Thành",
+      "Đặc khu Côn Đảo",
+      "Xã Long Sơn", "Xã Hòa Hiệp", "Xã Bình Châu", "Xã Thạnh An",
+      "Xã Củ Chi", "Xã Tân An Hội", "Xã Thái Mỹ", "Xã An Nhơn Tây", "Xã Nhuận Đức",
+      "Xã Phú Hòa Đông", "Xã Bình Mỹ", "Xã Hóc Môn", "Xã Bà Điểm", "Xã Xuân Thới Sơn",
+      "Xã Đông Thạnh", "Xã Vĩnh Lộc", "Xã Tân Vĩnh Lộc", "Xã Bình Lợi", "Xã Tân Nhựt",
+      "Xã Bình Chánh", "Xã Hưng Long", "Xã Bình Hưng", "Xã Nhà Bè", "Xã Hiệp Phước",
+      "Xã Cần Giờ", "Xã Bình Khánh", "Xã An Thới Đông", "Xã Thường Tân", "Xã Bắc Tân Uyên",
+      "Xã Phú Giáo", "Xã Phước Hòa", "Xã An Long", "Xã Phước Vĩnh", "Xã Bàu Bàng",
+      "Xã Long Hòa", "Xã Trừ Văn Thố", "Xã Minh Thạnh", "Xã Dầu Tiếng", "Xã Thanh An",
+      "Xã Long Hải", "Xã Long Điền", "Xã Phước Hải", "Xã Đất Đỏ", "Xã Nghĩa Thành",
+      "Xã Ngãi Giao", "Xã Kim Long", "Xã Châu Đức", "Xã Bình Giã", "Xã Xuân Sơn",
+      "Xã Hồ Tràm", "Xã Xuyên Mộc", "Xã Bàu Lâm"
+    ]
+  },
+  dongnai: {
+    name: "Đồng Nai", short: "Đồng Nai", coords: [10.9574, 106.8426],
+    wards: [
+      "Phường Trấn Biên", "Phường Biên Hòa", "Phường Tam Hiệp", "Phường Long Bình",
+      "Phường Trảng Dài", "Phường Hố Nai", "Phường Long Hưng", "Phường Phước Tân",
+      "Phường Tam Phước", "Phường Long Khánh", "Phường Bảo Vinh", "Phường Xuân Lập",
+      "Phường Hàng Gòn", "Phường Bình Lộc", "Phường Bình Phước", "Phường Đồng Xoài",
+      "Phường Tân Xuân", "Phường Phước Long", "Phường Long Thủy", "Phường Bình Long",
+      "Phường An Lộc", "Phường Hưng Chiến", "Phường Chơn Thành", "Phường Minh Hưng",
+      "Xã Thanh Sơn", "Xã Đak Lua", "Xã Phú Lý", "Xã Bù Gia Mập", "Xã Đăk Ơ",
+      "Xã Long Thành", "Xã An Phước", "Xã Bình An", "Xã Long Phước", "Xã Phước Thái",
+      "Xã Nhơn Trạch", "Xã Đại Phước", "Xã Phước An", "Xã Trảng Bom", "Xã Bình Minh",
+      "Xã Bàu Hàm", "Xã Hưng Thịnh", "Xã Thống Nhất", "Xã Gia Kiệm", "Xã Dầu Giây",
+      "Xã Vĩnh Cửu", "Xã Trị An", "Xã Tân An", "Xã Định Quán", "Xã Phú Vinh",
+      "Xã La Ngà", "Xã Túc Trưng", "Xã Xuân Quế", "Xã Xuân Đường", "Xã Cẩm Mỹ",
+      "Xã Sông Ray", "Xã Xuân Đông", "Xã Xuân Lộc", "Xã Xuân Hòa", "Xã Xuân Thành",
+      "Xã Xuân Phú", "Xã Xuân Bắc", "Xã Bù Đăng", "Xã Thọ Sơn", "Xã Bom Bo",
+      "Xã Nghĩa Trung", "Xã Đắk Nhau", "Xã Minh Đức", "Xã Bù Đốp", "Xã Tân Tiến",
+      "Xã Thiện Hưng", "Xã Tân Hưng", "Xã Tân Quan", "Xã Lộc Ninh", "Xã Lộc Tấn",
+      "Xã Lộc Thành", "Xã Lộc Hưng", "Xã Lộc Quang", "Xã Phú Riềng", "Xã Phú Trung",
+      "Xã Nha Bích", "Xã Đồng Phú", "Xã Tân Lợi", "Xã Đồng Tâm", "Xã Thuận Lợi"
+    ]
+  },
+  tayninh: {
+    name: "Tây Ninh", short: "Tây Ninh", coords: [11.3100, 106.0983],
+    wards: [
+      "Phường Tân Ninh", "Phường Bình Minh", "Phường Ninh Thạnh", "Phường Long Hoa",
+      "Phường Hòa Thành", "Phường Thanh Điền", "Phường Trảng Bàng", "Phường An Tịnh",
+      "Phường Gia Lộc", "Phường Gò Dầu", "Phường Long An", "Phường Tân An",
+      "Phường Khánh Hậu", "Phường Kiến Tường",
+      "Xã Bến Lức", "Xã Lương Hòa", "Xã Mỹ Yên", "Xã Thạnh Lợi", "Xã Bình Đức",
+      "Xã Đức Hòa", "Xã Hậu Nghĩa", "Xã Đức Lập", "Xã Mỹ Hạnh", "Xã Hòa Khánh",
+      "Xã Tân Trụ", "Xã Nhựt Tảo", "Xã Vàm Cỏ", "Xã Cần Đước", "Xã Rạch Kiến",
+      "Xã Mỹ Lệ", "Xã Tân Lân", "Xã Cần Giuộc", "Xã Phước Lý", "Xã Tân Tập",
+      "Xã Long Cang", "Xã Thủ Thừa", "Xã Mỹ Thạnh", "Xã Bình Hòa", "Xã Châu Thành",
+      "Xã Tầm Vu", "Xã Vĩnh Công", "Xã Tân Hưng", "Xã Hưng Điền", "Xã Vĩnh Hưng",
+      "Xã Khánh Hưng", "Xã Tuyên Thạnh", "Xã Tân Thạnh", "Xã Nhơn Hòa Lập",
+      "Xã Hậu Thạnh", "Xã Nhơn Ninh", "Xã Mộc Hóa", "Xã Bình Hiệp", "Xã Dương Minh Châu",
+      "Xã Cầu Khởi", "Xã Lộc Ninh", "Xã Tân Châu", "Xã Tân Đông", "Xã Tân Hội",
+      "Xã Tân Hòa", "Xã Tân Phú", "Xã Tân Thành", "Xã Tân Biên", "Xã Thạnh Bình",
+      "Xã Trà Vồng", "Xã Phước Vinh", "Xã Hòa Hội", "Xã Ninh Điền", "Xã Châu Điền",
+      "Xã Phước Thạnh", "Xã Thạnh Đức", "Xã Phước Chỉ", "Xã Bình Thạnh"
+    ]
+  },
+  dongthap: {
+    name: "Đồng Tháp", short: "Đồng Tháp", coords: [10.4938, 105.6882],
+    wards: [
+      "Phường Mỹ Tho", "Phường Đạo Thạnh", "Phường Mỹ Phong", "Phường Trung An",
+      "Phường Mỹ Ngãi", "Phường Cao Lãnh", "Phường Mỹ Trà", "Phường Mỹ Phước",
+      "Phường Sa Đéc", "Phường Tân Quy Đông", "Phường Hồng Ngự", "Phường An Bình",
+      "Phường Thường Lạc", "Phường Gò Công", "Phường Long Hưng", "Phường Bình Xuân",
+      "Phường Sơn Qui",
+      "Xã Cai Lậy", "Xã Nhị Quý", "Xã Thanh Hòa", "Xã Mỹ Phước Tây", "Xã Bình Phú",
+      "Xã Tân Phú", "Xã Hiệp Đức", "Xã Ngũ Hiệp", "Xã Châu Thành", "Xã Tân Hương",
+      "Xã Long Định", "Xã Bình Trưng", "Xã Hưng Long", "Xã Kim Sơn", "Xã Chợ Gạo",
+      "Xã An Thạnh Thủy", "Xã Bình Ninh", "Xã Tân Thuận Bình", "Xã Gò Công Tây",
+      "Xã Vĩnh Bình", "Xã Đồng Sơn", "Xã Phú Thành", "Xã Gò Công Đông",
+      "Xã Tân Điền", "Xã Tân Hòa", "Xã Gia Thuận", "Xã Tân Đông", "Xã Tân Phú Đông",
+      "Xã Tân Thới", "Xã Cái Bè", "Xã Hậu Mỹ", "Xã Mỹ Lợi", "Xã Mỹ Thiện",
+      "Xã Mỹ Đức Tây", "Xã An Hữu", "Xã Lai Vung", "Xã Hòa Long", "Xã Phong Hòa",
+      "Xã Lấp Vò", "Xã Bình Thành", "Xã Mỹ An Hưng", "Xã Tân Dương", "Xã Thanh Hưng",
+      "Xã Tháp Mười", "Xã Đốc Binh Kiều", "Xã Mỹ Quý", "Xã Trường Xuân", "Xã Phương Thịnh",
+      "Xã Thanh Bình", "Xã An Phong", "Xã Tân Long", "Xã Bình Hàng Trung",
+      "Xã Tam Nông", "Xã Tràm Chim", "Xã Phú Cường", "Xã An Hòa", "Xã Phú Thọ",
+      "Xã Tân Hộ Cơ", "Xã Thường Phước", "Xã Long Khê", "Xã Long Phú Thuận"
+    ]
+  },
+  angiang: {
+    name: "An Giang", short: "An Giang", coords: [10.3864, 105.4352],
+    wards: [
+      "Phường Long Xuyên", "Phường Bình Đức", "Phường Mỹ Thới", "Phường Châu Đốc",
+      "Phường Vĩnh Tế", "Phường Rạch Giá", "Phường Vĩnh Thông", "Phường Rạch Sỏi",
+      "Phường Hà Tiên", "Phường Tô Châu", "Phường Tân Châu", "Phường Long Phú",
+      "Phường Tịnh Biên", "Phường Chi Lăng", "Phường Thới Sơn",
+      "Đặc khu Phú Quốc", "Đặc khu Thổ Châu", "Đặc khu Kiên Hải",
+      "Xã Mỹ Hòa Hưng", "Xã Bình Giang", "Xã Bình Sơn", "Xã Hòn Nghệ", "Xã Sơn Hải",
+      "Xã Tiên Hải", "Xã Thoại Sơn", "Xã Óc Eo", "Xã Phú Hòa", "Xã Định Mỹ",
+      "Xã Vĩnh Chánh", "Xã Châu Thành", "Xã An Châu", "Xã Bình Hòa", "Xã Vĩnh Hanh",
+      "Xã Cần Đăng", "Xã Chợ Mới", "Xã Hội An", "Xã Long Điền", "Xã Long Kiến",
+      "Xã Nhơn Mỹ", "Xã Mỹ Luông", "Xã Phú Tân", "Xã Phú An", "Xã Chợ Vàm",
+      "Xã Bình Thạnh Đông", "Xã Hòa Lạc", "Xã Tân Phú", "Xã An Phú", "Xã Khánh Bình",
+      "Xã Nhơn Hội", "Xã Phú Hữu", "Xã Vĩnh Hậu", "Xã Tri Tôn", "Xã Ba Chúc",
+      "Xã Cô Tô", "Xã Ô Lâm", "Xã Vĩnh Gia", "Xã An Cư", "Xã Châu Phú",
+      "Xã Mỹ Đức", "Xã Vĩnh Thạnh Trung", "Xã Bình Mỹ", "Xã Thạnh Mỹ Tây",
+      "Xã Châu Phong", "Xã Tân An", "Xã Vĩnh Xương", "Xã Kiên Lương", "Xã Hòn Đất",
+      "Xã Mỹ Thuận", "Xã Sơn Lương", "Xã Tân Hội", "Xã Bình An", "Xã Giồng Riềng",
+      "Xã Long Thạnh", "Xã Ngọc Chúc", "Xã Thạnh Hưng", "Xã Hòa Hưng", "Xã Hòa Thuận",
+      "Xã Gò Quao", "Xã Vĩnh Tuy", "Xã Định Hòa", "Xã Vĩnh Hòa Hưng", "Xã An Biên",
+      "Xã Đông Yên", "Xã Tây Yên", "Xã An Minh", "Xã Đông Hòa", "Xã Tân Thạnh",
+      "Xã Vân Khánh", "Xã Vĩnh Thuận", "Xã Vĩnh Phong", "Xã Vĩnh Bình", "Xã U Minh Thượng"
+    ]
+  },
+  vinhlong: {
+    name: "Vĩnh Long", short: "Vĩnh Long", coords: [10.2397, 105.9572],
+    wards: [
+      "Phường Long Châu", "Phường Phước Hậu", "Phường Tân Hạnh", "Phường Thanh Đức",
+      "Phường Bình Minh", "Phường Cái Vồn", "Phường Đông Thành", "Phường Bến Tre",
+      "Phường An Hội", "Phường Phú Khương", "Phường Sơn Đông", "Phường Phú Tân",
+      "Phường Trà Vinh", "Phường Nguyệt Hóa", "Phường Long Đức", "Phường Hòa Thuận",
+      "Phường Duyên Hải", "Phường Trường Long Hòa", "Phường Đông Hải",
+      "Xã Long Hòa", "Xã Đông Hải", "Xã Long Vĩnh", "Xã Hòa Minh",
+      "Xã Mỏ Cày", "Xã Tân Thành Bình", "Xã Nhuận Phú Tân", "Xã Hương Mỹ",
+      "Xã Thạnh Phú", "Xã Quới Điền", "Xã Thạnh Hải", "Xã Thạnh Phong",
+      "Xã Ba Tri", "Xã Tân Thủy", "Xã Bảo Thạnh", "Xã Tân Xuân", "Xã Mỹ Chánh Hòa",
+      "Xã An Ngãi Trung", "Xã Bình Đại", "Xã Lộc Thuận", "Xã Châu Hưng",
+      "Xã Phú Thuận", "Xã Thạnh Trị", "Xã Thới Thuận", "Xã Giồng Trôm",
+      "Xã Lương Hòa", "Xã Hưng Nhượng", "Xã Lương Phú", "Xã Phước Long",
+      "Xã Châu Thành", "Xã Tiên Thủy", "Xã Tân Phú", "Xã Quới Sơn", "Xã Giao Long",
+      "Xã Phú Túc", "Xã Chợ Lách", "Xã Vĩnh Thành", "Xã Hưng Khánh Trung",
+      "Xã Long Hồ", "Xã Phú Quới", "Xã An Bình", "Xã Bình Phước", "Xã Nhơn Phú",
+      "Xã Mang Thít", "Xã Nhơn Bình", "Xã Quới An", "Xã Tân An Hội", "Xã Trung Ngãi",
+      "Xã Tam Bình", "Xã Ngãi Tứ", "Xã Song Phú", "Xã Hòa Hiệp", "Xã Cái Nhum",
+      "Xã Trà Ôn", "Xã Hòa Bình", "Xã Lục Sĩ Thành", "Xã Vĩnh Xuân", "Xã Trà Côn",
+      "Xã Vũng Liêm", "Xã Hiếu Phụng", "Xã Hiếu Thành", "Xã Quới Thiện", "Xã Trung Hiệp",
+      "Xã Trung Thành", "Xã Càng Long", "Xã An Trường", "Xã Bình Phú", "Xã Huyền Hội",
+      "Xã Nhị Long", "Xã Tân An", "Xã Cầu Kè", "Xã An Phú Tân", "Xã Cầu Quan",
+      "Xã Phong Thạnh", "Xã Tiểu Cần", "Xã Hùng Hòa", "Xã Tập Ngai", "Xã Tân Hòa",
+      "Xã Châu Thành", "Xã Hưng Mỹ", "Xã Mỹ Long", "Xã Song Lộc", "Xã Trà Cú",
+      "Xã Đại An", "Xã Định An", "Xã Lưu Nghiệp Anh", "Xã Ngãi Xuyên", "Xã Tập Sơn",
+      "Xã Long Hữu", "Xã Long Thành", "Xã Ngũ Lạc"
+    ]
+  },
+  cantho: {
+    name: "TP. Cần Thơ", short: "Cần Thơ", coords: [10.0452, 105.7469],
+    wards: [
+      "Phường Ninh Kiều", "Phường Cái Khế", "Phường Tân An", "Phường An Bình",
+      "Phường Cái Răng", "Phường Hưng Phú", "Phường Bình Thủy", "Phường Long Tuyền",
+      "Phường Thới An Đông", "Phường Ô Môn", "Phường Phước Thới", "Phường Thới Long",
+      "Phường Thốt Nốt", "Phường Thuận Hưng", "Phường Trung Nhứt", "Phường Tân Lộc",
+      "Phường Vị Thanh", "Phường Vị Tân", "Phường Long Mỹ", "Phường Vĩnh Châu",
+      "Phường Khánh Hòa", "Phường Vĩnh Phước", "Phường Sóc Trăng", "Phường Phú Lợi",
+      "Phường Mỹ Xuyên", "Phường Ngã Năm", "Phường Ngã Bảy", "Phường Đại Thành",
+      "Phường Hiệp Thành",
+      "Xã Trường Long", "Xã Thạnh Phú", "Xã Thới Hưng", "Xã Phong Nẫm",
+      "Xã Mỹ Phước", "Xã Lai Hòa", "Xã Vĩnh Hải", "Xã Phong Điền", "Xã Nhơn Ái",
+      "Xã Thới Lai", "Xã Đông Thuận", "Xã Trường Xuân", "Xã Trường Thành",
+      "Xã Cờ Đỏ", "Xã Thạnh Phú", "Xã Đông Hiệp", "Xã Trung Hưng", "Xã Vĩnh Thạnh",
+      "Xã Vĩnh Trinh", "Xã Thạnh An", "Xã Thạnh Quới", "Xã Châu Thành", "Xã Đông Phước",
+      "Xã Phú Hữu", "Xã Phụng Hiệp", "Xã Hòa An", "Xã Hiệp Hưng", "Xã Tân Bình",
+      "Xã Thạnh Hòa", "Xã Long Phú", "Xã Đại Ngãi", "Xã Long Hưng", "Xã Trường Khánh",
+      "Xã Mỹ Tú", "Xã Hưng Phú", "Xã Long Hưng", "Xã Phú Tâm", "Xã Hồ Đắc Kiện",
+      "Xã Kế Sách", "Xã An Lạc Thôn", "Xã Nhơn Mỹ", "Xã Thới An Hội", "Xã Trần Đề",
+      "Xã Lịch Hội Thượng", "Xã Tài Văn", "Xã Cù Lao Dung", "Xã An Thạnh",
+      "Xã Thạnh Trị", "Xã Châu Hưng", "Xã Lâm Tân", "Xã Phú Lộc", "Xã Mỹ Quới",
+      "Xã Long Bình", "Xã Tân Long", "Xã Lương Tâm", "Xã Xà Phiên", "Xã Vị Thủy",
+      "Xã Vị Thanh 1", "Xã Vị Thủy 1", "Xã Vĩnh Tường", "Xã Lương Nghĩa",
+      "Xã Châu Thành A", "Xã Một Ngàn", "Xã Thạnh Xuân", "Xã Tân Hòa", "Xã Trường Long Tây"
+    ]
+  },
+  camau: {
+    name: "Cà Mau", short: "Cà Mau", coords: [9.1769, 105.1500],
+    wards: [
+      "Phường An Xuyên", "Phường Tân Thành", "Phường Lý Văn Lâm", "Phường Hòa Thành",
+      "Phường Bạc Liêu", "Phường Vĩnh Trạch", "Phường Hiệp Thành", "Phường Giá Rai",
+      "Phường Láng Tròn",
+      "Xã Hồ Thị Kỷ", "Xã Năm Căn", "Xã Đất Mới", "Xã Tam Giang", "Xã Trần Văn Thời",
+      "Xã Sông Đốc", "Xã Khánh Hưng", "Xã Đá Bạc", "Xã U Minh", "Xã Khánh Lâm",
+      "Xã Nguyễn Phích", "Xã Thới Bình", "Xã Biển Bạch", "Xã Trí Phải", "Xã Tân Lộc",
+      "Xã Cái Nước", "Xã Hưng Mỹ", "Xã Lương Thế Trân", "Xã Phú Tân", "Xã Cái Đôi Vàm",
+      "Xã Phú Mỹ", "Xã Ngọc Hiển", "Xã Phan Ngọc Hiển", "Xã Đất Mũi", "Xã Vĩnh Lợi",
+      "Xã Châu Thới", "Xã Hưng Hội", "Xã Hòa Bình", "Xã Vĩnh Hậu", "Xã Vĩnh Mỹ",
+      "Xã Phước Long", "Xã Vĩnh Phước", "Xã Phong Hiệp", "Xã Hồng Dân",
+      "Xã Ninh Quới", "Xã Ninh Thạnh Lợi", "Xã Lộc Ninh", "Xã Đông Hải",
+      "Xã Gành Hào", "Xã Long Điền", "Xã Định Thành", "Xã An Trạch"
+    ]
+  }
 };
 
 let pricingConfig = JSON.parse(localStorage.getItem('tm4_pricing_v3')) || {
@@ -219,7 +859,6 @@ async function syncFromCloud(isInitial = false) {
       bookingsDB = JSON.parse(JSON.stringify(defaultBookingsDB));
     }
     if (data.pricingConfig) pricingConfig = data.pricingConfig;
-
     const newSnapshot = JSON.stringify({ usersDB, bookingsDB, pricingConfig });
     if (prevSnapshot !== newSnapshot || isInitial) {
       saveLocalCache();
@@ -296,6 +935,28 @@ function syncWardSuggestions(side, hubKey, fillDefault = false) {
   if (inp && (fillDefault || !inp.value.trim())) {
     inp.value = (hub.wards && hub.wards[0]) ? hub.wards[0] : '';
   }
+}
+
+async function loadOptionalWardsJSON() {
+  try {
+    const res = await fetch('./wards-34.json', { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    let updated = false;
+    Object.entries(data || {}).forEach(([key, wards]) => {
+      if (HUBS[key] && Array.isArray(wards) && wards.length > 0) {
+        HUBS[key].wards = wards;
+        updated = true;
+      }
+    });
+    if (updated) {
+      const oKey = document.getElementById('bookOrigin')?.value || 'danang';
+      const dKey = document.getElementById('bookDest')?.value || 'tphcm';
+      syncWardSuggestions('origin', oKey, false);
+      syncWardSuggestions('dest', dKey, false);
+      updateAddressPreview();
+    }
+  } catch (_) {}
 }
 
 function buildFullAddress(hubKey, ward, street) {
@@ -384,7 +1045,6 @@ function renderNavigation() {
   if (role === 'admin') banner.className = "bg-amber-900 text-amber-100 text-[11px] sm:text-xs py-1.5 px-3 text-center font-medium border-b border-amber-800 flex items-center justify-center gap-2";
   else if (role === 'carrier') banner.className = "bg-slate-900 text-emerald-100 text-[11px] sm:text-xs py-1.5 px-3 text-center font-medium border-b border-slate-800 flex items-center justify-center gap-2";
   else banner.className = "bg-emerald-900 text-emerald-100 text-[11px] sm:text-xs py-1.5 px-3 text-center font-medium border-b border-emerald-800 flex items-center justify-center gap-2";
-
   document.getElementById('desktopNav').innerHTML = menus.map(m => {
     const isActive = m.id === activeTabName;
     const isAmber = m.id === 'escrow' || m.id === 'admin';
@@ -393,13 +1053,11 @@ function renderNavigation() {
       : (isActive ? 'bg-emerald-50 text-emerald-700' : 'hover:text-emerald-600');
     return `<button onclick="switchTab('${m.id}')" class="px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 ${cls}"><i class="fa-solid ${m.icon} text-xs"></i> ${m.label}</button>`;
   }).join('');
-
   document.getElementById('mobileDrawerGrid').innerHTML = menus.map(m => `
     <button onclick="switchTab('${m.id}')" class="flex items-center gap-2 p-3 rounded-xl text-left ${m.id === activeTabName ? 'bg-emerald-50 text-emerald-700' : 'hover:bg-slate-50'}">
       <i class="fa-solid ${m.icon} w-4 text-center text-emerald-600"></i> ${m.label}
     </button>
   `).join('');
-
   const bnav = document.getElementById('mobileBottomNav');
   if (role === 'guest') {
     bnav.classList.add('hidden');
@@ -433,13 +1091,11 @@ function switchTab(tabName) {
   if (tabName === 'booking' && role !== 'shipper') return;
   if (tabName === 'driver' && role !== 'carrier') return;
   if (tabName === 'fleet' && role === 'shipper') return;
-
   activeTabName = tabName;
   closeMobileMenu();
   document.querySelectorAll('.view-panel').forEach(p => { p.classList.add('hidden'); p.classList.remove('block'); });
   const target = document.getElementById(`view-${tabName}`);
   if (target) { target.classList.remove('hidden'); target.classList.add('block'); }
-
   renderNavigation();
   if (tabName === 'booking') recalculateBookingQuote();
   if (tabName === 'driver') renderDriverView();
@@ -540,12 +1196,10 @@ async function renderBookingPreviewMap(originKey, destKey) {
   const oFull = buildFullAddress(originKey, document.getElementById('bookOriginWard')?.value, document.getElementById('bookOriginStreet')?.value);
   const dFull = buildFullAddress(destKey, document.getElementById('bookDestWard')?.value, document.getElementById('bookDestStreet')?.value);
   const badgeEl = document.getElementById('bookingRouteMetaBadge');
-
   bookingMapInstance = L.map('bookingPreviewMap').setView(o.coords, 7);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(bookingMapInstance);
   L.circleMarker(o.coords, { radius: 8, fillColor: "#059669", color: "#fff", weight: 2, fillOpacity: 1 }).addTo(bookingMapInstance).bindPopup(`<b>Lấy hàng:</b> ${oFull}`);
   L.circleMarker(d.coords, { radius: 8, fillColor: "#ef4444", color: "#fff", weight: 2, fillOpacity: 1 }).addTo(bookingMapInstance).bindPopup(`<b>Giao hàng:</b> ${dFull}`);
-
   const road = await fetchRoadRoute([o.coords, d.coords]);
   if (!bookingMapInstance) return;
   const lineCoords = road ? road.latLngs : [o.coords, d.coords];
@@ -687,7 +1341,6 @@ function renderDriverView() {
       </div>
     `;
   } else activeBox.classList.add('hidden');
-
   const grid = document.getElementById('driverPendingJobsGrid');
   if (!driverIsOnline) { grid.innerHTML = `<div class="col-span-3 text-center py-10 bg-white rounded-3xl border border-slate-200 text-xs text-slate-400">Bạn đang ở chế độ Offline.</div>`; return; }
   const pending = bookingsDB.filter(b => b.status === 'pending');
@@ -831,12 +1484,10 @@ async function initOrderMap(order) {
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(trackingMapInstance);
   L.circleMarker(order.coords.origin, { radius: 7, fillColor: "#0f172a", color: "#fff", weight: 2, fillOpacity: 1 }).addTo(trackingMapInstance).bindPopup(`<b>Lấy hàng:</b> ${order.pickupAddress || 'Điểm lấy hàng'}`);
   L.circleMarker(order.coords.dest, { radius: 7, fillColor: "#dc2626", color: "#fff", weight: 2, fillOpacity: 1 }).addTo(trackingMapInstance).bindPopup(`<b>Giao hàng:</b> ${order.deliveryAddress || 'Điểm giao hàng'}`);
-
   const road = await fetchRoadRoute([order.coords.origin, order.coords.dest]);
   if (!trackingMapInstance) return;
   const fullPath = road ? road.latLngs : [order.coords.origin, order.coords.current, order.coords.dest];
   L.polyline(fullPath, { color: '#059669', weight: 4.5, opacity: 0.9 }).addTo(trackingMapInstance);
-
   const ic = L.divIcon({ className: 'truck-gps-marker', html: '<i class="fa-solid fa-truck text-xs"></i>', iconSize: [32, 32], iconAnchor: [16, 16] });
   L.marker(order.coords.current, { icon: ic }).addTo(trackingMapInstance).bindPopup(`<b>#${order.code}</b><br/>${order.province}`).openPopup();
   trackingMapInstance.fitBounds(L.latLngBounds(fullPath), { padding: [28, 28] });
@@ -926,7 +1577,6 @@ function renderAdminEscrowView() {
 }
 
 async function adminSettleEscrow(code) { const b = bookingsDB.find(x => x.code === code); if (!b) return; b.progress = 100; b.status = 'completed'; b.coords.current = b.coords.dest; b.escrowStatus = "Đã giải ngân e-POD"; await saveDatabase(); renderAdminEscrowView(); }
-
 async function adminRefundEscrow(code) { if (!confirm(`Hoàn tiền ký quỹ #${code}?`)) return; const b = bookingsDB.find(x => x.code === code); if (!b) return; b.progress = 100; b.status = 'cancelled'; b.escrowStatus = "Đã hoàn tiền (Admin)"; await saveDatabase(); renderAdminEscrowView(); }
 
 function switchAdminSubTab(tab) {
@@ -972,9 +1622,7 @@ function renderAdminDashboard() {
 }
 
 async function adminDeleteBooking(code) { if (!confirm(`Xóa đơn #${code}?`)) return; bookingsDB = bookingsDB.filter(x => x.code !== code); await saveDatabase(); renderAdminDashboard(); }
-
 async function adminToggleUserStatus(id) { const u = usersDB.find(x => x.id === id); if (u) { u.status = u.status === "Hoạt động" ? "Đã khóa" : "Hoạt động"; await saveDatabase(); renderAdminDashboard(); } }
-
 async function saveAdminPricing(e) {
   e.preventDefault();
   pricingConfig.platformFeePercent = parseFloat(document.getElementById('cfgPlatformFee').value) || 4;
@@ -1055,7 +1703,6 @@ async function submitRegister(e) {
 }
 
 function loginSuccess(user) { currentUser = user; localStorage.setItem('tm4_session_v3', JSON.stringify(user)); closeAuthModal(); updateAuthHeaderUI(); goHomeByRole(); refreshAiChatContext(); }
-
 function logoutAccount() { currentUser = null; localStorage.removeItem('tm4_session_v3'); updateAuthHeaderUI(); switchTab('home'); refreshAiChatContext(); }
 
 function updateAuthHeaderUI() {
@@ -1275,7 +1922,6 @@ function refreshAiChatContext() {
 }
 
 function sendQuickChat(t) { document.getElementById('aiChatInput').value = ''; processAiChatMessage(t); }
-
 function handleAiChatSubmit(e) { e.preventDefault(); const i = document.getElementById('aiChatInput'); const t = i.value.trim(); if (!t) return; i.value = ''; processAiChatMessage(t); }
 
 function formatMd(t) {
@@ -1424,7 +2070,6 @@ function generateSmartCopilotResponse(text) {
   const val = text.toLowerCase().trim();
   const role = getEffectiveRole();
   const parts = [];
-
   const codeMatch = text.toUpperCase().match(/TM-\d{3}/);
   if (codeMatch) {
     const found = getVisibleBookingsForCurrentUser().find(b => b.code === codeMatch[0]);
@@ -1434,31 +2079,25 @@ function generateSmartCopilotResponse(text) {
       parts.push(`Không tìm thấy mã đơn <b>#${codeMatch[0]}</b> trong tài khoản của bạn.`);
     }
   }
-
   if (/(bao nhiêu|số lượng|có mấy|danh sách|ai đang).*(nhà xe|chủ xe|tài xế|xe|chủ hàng|user)/i.test(val) || /(nhà xe|chủ xe|tài xế).*(hoạt động|online|rảnh|nhận chuyến)/i.test(val)) {
     parts.push(toolAnalyzeLiveFleet(text));
   }
-
   const hasRouteOrWeight = /(\d+\s*(tấn|tan|t\b|kg))|((từ|ở).+(đi|về|đến|ra|vào))|(đà nẵng|hà nội|tp\.?hcm|hồ chí minh|huế|cần thơ|hải phòng|gia lai|quy nhơn|quảng ngãi|khánh hòa|lâm đồng|đắk lắk|đồng nai|nghệ an|thanh hóa|quảng ninh|bắc ninh).*(đà nẵng|hà nội|tp\.?hcm|hồ chí minh|huế|cần thơ|hải phòng|gia lai|quy nhơn|quảng ngãi|khánh hòa|lâm đồng|đắk lắk|đồng nai|nghệ an|thanh hóa|quảng ninh|bắc ninh)|(thùng bạt|thùng kín|đông lạnh)/i.test(val);
   if (hasRouteOrWeight && !val.includes('hướng dẫn') && !val.includes('tìm đơn') && role !== 'carrier') {
     const p = parseLogisticsText(text);
     parts.push(toolRenderQuoteCard(p, role));
   }
-
   if (role === 'carrier' && /(tìm đơn|tìm chuyến|có đơn|cuốc|hàng chiều về|nhận hàng)/i.test(val)) {
     parts.push(toolFindReturnJobsForCarrier(text));
   }
-
   if (/(escrow|ký quỹ|giải ngân|hoàn tiền)/i.test(val)) {
     parts.push(role === 'admin'
       ? toolAuditEscrowForAdmin()
       : `<b>Ví Ký quỹ Escrow:</b> Tiền cước được giữ an toàn dưới sự giám sát độc quyền của <b>Admin</b> và chỉ giải ngân cho Nhà xe sau khi hoàn tất giao hàng (e-POD).`);
   }
-
   if (role === 'admin' && /(thống kê|toàn sàn|tổng quan)/i.test(val) && parts.length === 0) {
     parts.push(toolAnalyzeLiveFleet(text) + `<button onclick="switchTab('admin'); toggleAiChat();" class="w-full mt-2 py-2 bg-slate-900 text-white rounded-xl font-bold text-[11px]">Mở Bảng điều khiển Admin →</button>`);
   }
-
   if (/(đơn hàng của tôi|kiểm tra đơn|tra đơn|gps|theo dõi)/i.test(val) && !codeMatch) {
     if (role === 'guest') {
       parts.push(`Bạn cần đăng nhập để xem và theo dõi GPS đơn hàng.<button onclick="toggleAiChat(); openAuthModal('login');" class="w-full mt-1 py-2 bg-emerald-600 text-white rounded-xl font-bold text-[11px]">Đăng nhập ngay</button>`);
@@ -1471,7 +2110,6 @@ function generateSmartCopilotResponse(text) {
       }
     }
   }
-
   if (/(thu nhập|doanh thu|esg|co2|xanh)/i.test(val) && parts.length === 0) {
     const list = getVisibleBookingsForCurrentUser();
     const totalCo2 = list.reduce((a, b) => a + (b.co2Saved || 0), 0);
@@ -1482,28 +2120,23 @@ function generateSmartCopilotResponse(text) {
       parts.push(`<b>Logistics Xanh (ESG):</b> Mỗi km ghép xe chiều về giúp giảm trung bình <b>0.37 kg CO₂</b>, hỗ trợ xuất báo cáo chuẩn <b>GRI 305</b>.`);
     }
   }
-
   if (/(bảng giá|giá cước|phí sàn|tính giá|tải trọng|giới hạn)/i.test(val) && !hasRouteOrWeight) {
     const t = pricingConfig.tiers;
     parts.push(`<b>Bảng giá niêm yết cố định (Tải trọng tối đa 3,5 tấn):</b><br/>• ${t[0].name}: <b>${t[0].ratePerKm.toLocaleString('vi-VN')}đ/km</b> (-${t[0].discountPct}%)<br/>• ${t[1].name}: <b>${t[1].ratePerKm.toLocaleString('vi-VN')}đ/km</b> (-${t[1].discountPct}%)<br/>• ${t[2].name}: <b>${t[2].ratePerKm.toLocaleString('vi-VN')}đ/km</b> (-${t[2].discountPct}%)<br/>• Phí nền tảng: <b>${pricingConfig.platformFeePercent}%</b>/chuyến.`);
   }
-
   if (/(hướng dẫn|cách|đăng ký|dùng|dự án|vấn đề|là gì)/i.test(val) && parts.length === 0) {
-    if (role === 'shipper') parts.push(`<b>Hướng dẫn Chủ hàng:</b> 1. Chọn Tỉnh/TP (34 đơn vị), Xã/Phường, Số & tên đường & khối lượng (≤ 3,5 tấn) → 2. Chọn hạng xe giá cố định → 3. Bấm <b>Đặt xe ngay</b> & theo dõi GPS.`);
+    if (role === 'shipper') parts.push(`<b>Hướng dẫn Chủ hàng:</b> 1. Chọn Tỉnh/TP (34 đơn vị), Xã/Phường/Đặc khu, Số & tên đường & khối lượng (≤ 3,5 tấn) → 2. Chọn hạng xe giá cố định → 3. Bấm <b>Đặt xe ngay</b> & theo dõi GPS.`);
     else if (role === 'carrier') parts.push(`<b>Hướng dẫn Nhà xe:</b> 1. Vào <b>Nhận chuyến</b>, cài tuyến chiều về & bật <b>Online</b> → 2. Bấm <b>Nhận chuyến ngay</b> → 3. Cập nhật tiến độ đến hoàn tất e-POD.`);
     else if (role === 'admin') parts.push(`<b>Hướng dẫn Admin:</b> Quản lý User & chỉnh bảng giá tại <b>Tổng quan Admin</b>; kiểm soát dòng tiền & duyệt giải ngân tại <b>Ví Escrow</b>.`);
     else parts.push(`<b>TruckM4te</b> giải quyết bài toán xe tải chạy rỗng chiều về trên 34 Tỉnh/TP (tải trọng tối đa 3,5 tấn). Bấm <b>Đăng ký</b> chọn vai trò Chủ hàng hoặc Nhà xe để trải nghiệm ngay!<button onclick="toggleAiChat(); openAuthModal('register');" class="w-full mt-1 py-2 bg-emerald-600 text-white rounded-xl font-bold text-[11px]">Đăng ký ngay</button>`);
   }
-
   if (parts.length > 0) return parts.join('<hr class="my-2 border-slate-100"/>');
-
   if (/^(chào|hi|hello|alo|hey|xin chào)/i.test(val)) {
     return `Chào bạn! Tôi là <b>TruckM4te AI Copilot</b>. Tôi đang kết nối trực tiếp dữ liệu toàn sàn 34 Tỉnh/TP, giới hạn tải trọng <b>3,5 tấn</b> (hiện có <b>${getOnlineCarriers().length} nhà xe Online</b> và <b>${bookingsDB.filter(b => b.status === 'pending').length} đơn chờ nhận</b>). Bạn cần tôi kiểm tra tuyến nào?`;
   }
   if (/(cảm ơn|thanks|ok|tuyệt|hay quá)/i.test(val)) {
     return `Rất vui được hỗ trợ bạn! Bất cứ khi nào cần kiểm tra nguồn xe, báo giá tuyến mới hoặc tra cứu đơn GPS, cứ nhắn cho tôi nhé.`;
   }
-
   return `Tôi đã đọc yêu cầu của bạn nhưng cần thêm chút thông tin cụ thể để tra cứu dữ liệu sàn chính xác nhất (tải trọng tối đa <b>3,5 tấn</b>). Bạn có thể hỏi theo các kiểu như:<br/>• <i>"Hiện có bao nhiêu nhà xe đang hoạt động từ Đà Nẵng đi TP.HCM?"</i><br/>• <i>"Báo giá 3 tấn nông sản Đà Nẵng đi TP.HCM xe thùng bạt"</i><br/>• <i>"Kiểm tra đơn hàng của tôi"</i> hoặc <i>"Báo cáo Ví Escrow"</i> (Admin).`;
 }
 
@@ -1540,6 +2173,7 @@ function toggleAiChatVoice() {
 // KHỞI CHẠY ỨNG DỤNG & ĐỒNG BỘ FIREBASE
 // ==========================================
 populateProvinceSelects();
+loadOptionalWardsJSON();
 const savedSession = localStorage.getItem('tm4_session_v3');
 if (savedSession) {
   const parsedUser = JSON.parse(savedSession);
