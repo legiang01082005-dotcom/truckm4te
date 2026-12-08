@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>TruckM4te – Nền Tảng Ghép Hàng Xe Rỗng Chiều Về</title>
+  <link rel="icon" type="image/png" href="image01.png">
+  <link rel="apple-touch-icon" href="image01.png">
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -178,7 +180,6 @@
                   </div>
                   <div id="originFullAddressPreview" class="text-[11px] text-emerald-800 font-semibold break-words bg-emerald-50/80 px-2.5 py-1.5 rounded-lg border border-emerald-100"></div>
                 </div>
-
                 <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
                   <label class="block text-[10px] font-extrabold uppercase text-red-600"><i class="fa-solid fa-location-pin mr-1"></i> 2. Điểm giao hàng (Tỉnh/TP · Xã/Phường · Số & Tên đường)</label>
                   <select id="bookDest" onchange="onProvinceChange('dest')" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"></select>
@@ -194,7 +195,6 @@
                   <div id="destFullAddressPreview" class="text-[11px] text-red-700 font-semibold break-words bg-red-50/70 px-2.5 py-1.5 rounded-lg border border-red-100"></div>
                 </div>
               </div>
-
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label class="block text-[10px] font-bold uppercase text-slate-400 mb-1">Loại hàng hóa</label>
@@ -205,7 +205,6 @@
                   <input type="number" id="bookWeight" value="3" min="0.5" max="3.5" step="0.5" oninput="recalculateBookingQuote()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-emerald-700 outline-none">
                 </div>
               </div>
-              <!-- Gợi ý chủ động từ AI Copilot -->
               <div id="bookingCopilotTip" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-start gap-2"></div>
               <div>
                 <div class="flex flex-wrap justify-between items-center gap-1.5 mb-2">
@@ -302,7 +301,7 @@
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
           <div class="p-4 border-b border-slate-100 font-extrabold text-sm text-slate-800">Danh sách chuyến hàng thực tế</div>
           <div class="overflow-x-auto text-xs">
-            <table class="w-full text-left min-w-[560px]">
+            <table class="w-full text-left min-w-[620px]">
               <thead class="bg-slate-50 text-slate-400 uppercase font-bold text-[10px] border-b border-slate-200">
                 <tr>
                   <th class="p-3">Mã chuyến</th>
@@ -310,7 +309,7 @@
                   <th class="p-3">Hạng xe & Hàng</th>
                   <th class="p-3">Giá niêm yết</th>
                   <th class="p-3">Trạng thái</th>
-                  <th class="p-3">Bản đồ</th>
+                  <th class="p-3">Giao tiếp & GPS</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-100 text-slate-700" id="historyTableBody"></tbody>
@@ -450,6 +449,62 @@
   </main>
   <!-- MOBILE BOTTOM APP BAR -->
   <nav id="mobileBottomNav" class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur border-t border-slate-200 px-1 py-1.5 grid grid-cols-4 text-[10px] font-bold text-slate-500 shadow-lg"></nav>
+  <!-- ==================== MODAL GIAO TIẾP CHỦ HÀNG & NHÀ XE (CHAT + GỌI THOẠI INTERNET) ==================== -->
+  <div id="modalTripComms" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 flex items-center justify-center p-2.5 sm:p-4 hidden">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="bg-gradient-to-r from-emerald-700 to-teal-700 text-white p-3.5 sm:p-4 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="commsOrderBadge" class="font-mono text-[11px] font-black px-2 py-0.5 rounded bg-white/20">#TM-802</span>
+            <span id="commsStatusText" class="text-[11px] text-emerald-100 truncate">Đã xác nhận tài xế</span>
+          </div>
+          <h3 id="commsPeerTitle" class="text-sm sm:text-base font-black truncate mt-0.5">Kênh giao tiếp chuyến hàng</h3>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="btnStartVoiceCall" onclick="startInternetVoiceCall()" title="Gọi thoại qua Internet" class="px-3 py-2 rounded-xl bg-white text-emerald-800 hover:bg-emerald-50 font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition">
+            <i class="fa-solid fa-phone-volume"></i> <span class="hidden sm:inline">Gọi thoại</span>
+          </button>
+          <button type="button" onclick="closeTripCommsModal()" aria-label="Đóng" class="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+      <!-- THANH CUỘC GỌI THOẠI INTERNET (WEBRTC) -->
+      <div id="tripVoiceCallBar" class="hidden bg-slate-900 text-white px-4 py-3 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span id="voiceCallPulseDot" class="w-3 h-3 rounded-full bg-emerald-400 shrink-0"></span>
+          <div class="min-w-0">
+            <div id="voiceCallStateLabel" class="text-xs font-extrabold text-emerald-300 truncate">Đang kết nối thoại Internet...</div>
+            <div id="voiceCallTimer" class="text-[11px] font-mono text-slate-300">00:00</div>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" id="btnToggleMuteCall" onclick="toggleMuteVoiceCall()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold flex items-center gap-1">
+            <i id="muteCallIcon" class="fa-solid fa-microphone"></i> <span id="muteCallLabel">Tắt mic</span>
+          </button>
+          <button type="button" onclick="hangupInternetVoiceCall()" class="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-extrabold flex items-center gap-1">
+            <i class="fa-solid fa-phone-slash"></i> Cúp máy
+          </button>
+        </div>
+      </div>
+      <audio id="remoteAudioPlayer" autoplay playsinline class="hidden"></audio>
+      <!-- DANH SÁCH TIN NHẮN -->
+      <div id="tripChatMessages" class="flex-1 p-3.5 sm:p-4 space-y-2.5 overflow-y-auto bg-slate-50 text-xs min-h-[240px]"></div>
+      <!-- GỢI Ý NHANH -->
+      <div class="px-3 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto text-[11px]">
+        <button type="button" onclick="sendQuickTripMessage('Xe đã tới điểm lấy hàng chưa ạ?')" class="shrink-0 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">📍 Hỏi điểm lấy</button>
+        <button type="button" onclick="sendQuickTripMessage('Mình đang di chuyển đúng lộ trình, dự kiến giao đúng hẹn.')" class="shrink-0 px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 font-bold">🚛 Báo lộ trình</button>
+        <button type="button" onclick="sendQuickTripMessage('Đã chuẩn bị xong hàng hóa, vui lòng liên hệ khi tới nơi.')" class="shrink-0 px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">📦 Sẵn sàng giao/nhận</button>
+      </div>
+      <!-- FORM GỬI TIN NHẮN -->
+      <form onsubmit="handleTripChatSubmit(event)" class="p-2.5 sm:p-3 bg-white border-t border-slate-200 flex items-center gap-2">
+        <input type="text" id="tripChatInput" required placeholder="Nhập tin nhắn cho Chủ hàng / Nhà xe..." class="flex-1 px-3.5 py-2.5 bg-slate-100 rounded-xl text-xs outline-none focus:ring-2 focus:ring-emerald-500">
+        <button type="submit" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0">
+          <i class="fa-solid fa-paper-plane"></i> Gửi
+        </button>
+      </form>
+    </div>
+  </div>
   <!-- ==================== TRỢ LÝ AI COPILOT TÍCH HỢP SẴN (ZERO SETUP) ==================== -->
   <button onclick="toggleAiChat()" id="aiChatFab" class="fixed bottom-[70px] lg:bottom-6 right-3.5 lg:right-6 z-50 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full px-3.5 sm:px-4 py-3 shadow-xl shadow-emerald-600/30 flex items-center gap-2 transition transform hover:scale-105">
     <span class="relative flex h-2.5 w-2.5">
